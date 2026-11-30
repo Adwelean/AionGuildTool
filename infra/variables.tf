@@ -34,6 +34,12 @@ variable "postgres_sku_name" {
   default     = "B_Standard_B1ms"
 }
 
+variable "postgres_zone" {
+  description = "Zone de disponibilité PostgreSQL (null laisse Azure choisir une zone disponible)."
+  type        = string
+  default     = null
+}
+
 variable "postgres_storage_mb" {
   description = "Taille de stockage PostgreSQL en Mo."
   type        = number

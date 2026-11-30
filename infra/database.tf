@@ -8,7 +8,7 @@ resource "azurerm_postgresql_flexible_server" "main" {
   storage_mb             = var.postgres_storage_mb
   sku_name               = var.postgres_sku_name
   backup_retention_days  = 7
-  zone                   = "1"
+  zone                   = var.postgres_zone
 
   tags = local.common_tags
 }
