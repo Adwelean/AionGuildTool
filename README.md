@@ -1,11 +1,40 @@
 # GuildTool — Organisation de raids Aion 2
 
-Application web full-stack pour organiser les raids d'une guilde MMORPG :
-- **Recensement du roster** (Main / Rerolls, classes configurables, fiches **Shadow Roster** créées par les officiers pour les joueurs réticents à s'inscrire).
-- **Connexion Discord (OAuth2)** avec rattachement automatique aux fiches Shadow, plus **Mode Dev Local** hors production.
-- **Disponibilités hebdomadaires récurrentes** + inscriptions ciblées par raid.
-- **Planificateur de raids paramétrable** (ex: 10 joueurs en `2×5`, `1×10`, donjons `1×4`, alliances `4×5`), Raid Builder en Drag & Drop et publication vers un **Webhook Discord**.
-- **Infrastructure Azure (Terraform)** et **Pipelines Azure DevOps**.
+Application web full-stack pour organiser les raids d'une guilde **Aion 2** :
+- **Recensement du roster & fiches Shadow** : Main / Rerolls, classes configurables, avatars, CP et fiches **Shadow Roster** gérées par les officiers.
+- **Intégration AION2 Armory, Kisk.app & Shugo.gg** : import automatique de personnage, rafraîchissement du CP en un clic et liens rapides par serveur/région.
+- **Connexion Discord (OAuth2)** : rattachement automatique aux fiches Shadow, plus **Mode Dev Local** hors production.
+- **Disponibilités hebdomadaires & récurrence** : semaine type récurrente, inscriptions par raid et planification hebdomadaire / bi-hebdomadaire avec historique.
+- **Raid Builder Drag & Drop & Presets** : compositions paramétrables (`2×5`, `1×10`, `1×4`, `4×5`...), sauvegarde de presets d'escouade ou de raid.
+- **Bot Discord interactif & Webhooks** : publication manuelle ou planifiée (`npm run bot`), votes de présence par boutons Discord et confirmation automatique quand tous les membres placés ont accepté.
+- **Infrastructure Azure (Terraform) & CI/CD** : GitHub Actions, Dependabot, Terraform et pipelines Azure DevOps.
+
+---
+
+## Aperçu
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Tableau de bord &amp; Annonce de guilde</strong><br/>
+      <img src="./docs/screenshots/dashboard.png" alt="Tableau de bord GuildTool" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Raid Builder Drag &amp; Drop &amp; Presets</strong><br/>
+      <img src="./docs/screenshots/raid-builder.png" alt="Raid Builder Drag and Drop GuildTool" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Roster Guilde, Shadow Roster &amp; Liens externes</strong><br/>
+      <img src="./docs/screenshots/roster.png" alt="Roster de la guilde GuildTool" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Import AION2 Armory &amp; Disponibilités hebdo</strong><br/>
+      <img src="./docs/screenshots/profile.png" alt="Personnages et disponibilités GuildTool" width="100%" />
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -13,9 +42,12 @@ Application web full-stack pour organiser les raids d'une guilde MMORPG :
 
 ```text
 GuildTool/
-├── app/                 # Application Next.js + Prisma + Dockerfile
+├── app/                 # Application Next.js 16 + Prisma 7 + Bot Discord + Dockerfile
+├── docs/screenshots/    # Captures d'écran formatées pour la documentation
 ├── infra/               # Terraform Azure (ACR, PostgreSQL Flexible, Container Apps)
 ├── pipelines/           # Pipelines YAML Azure DevOps (CI App, CD Infra, CD Deploy)
+├── .github/             # GitHub Actions CI & Dependabot
+├── AGENTS.md            # Conventions techniques et sécurité du dépôt
 └── docker-compose.yml   # Stack locale (PostgreSQL + App)
 ```
 
@@ -32,12 +64,18 @@ GuildTool/
    ```bash
    cd app
    cp .env.example .env
-   npm install
+   npm ci
+   npx prisma generate
    npx prisma migrate dev --name init
    npm run prisma:seed
    npm run dev
    ```
-3. Ouvrir http://localhost:3000 — grâce à `ENABLE_DEV_AUTH="true"`, vous pouvez tester directement les rôles **Chef de guilde**, **Chef de groupe**, **Membre** et **En attente** sans configurer Discord.
+3. *(Optionnel)* Lancer le bot Discord interactif dans un second terminal :
+   ```bash
+   cd app
+   npm run bot
+   ```
+4. Ouvrir `http://localhost:3000` — grâce à `ENABLE_DEV_AUTH="true"`, vous pouvez tester directement les rôles **Chef de guilde**, **Chef de groupe**, **Membre** et **En attente** sans configurer Discord.
 
 ### Option 2 : Stack complète via Docker Compose
 ```bash
@@ -46,13 +84,13 @@ docker compose up --build
 
 ---
 
-## Configuration Discord OAuth2 (Production)
+## Configuration Discord (OAuth2 & Bot)
 
 1. Créer une application sur le [Discord Developer Portal](https://discord.com/developers/applications).
 2. Dans **OAuth2 → Redirects**, ajouter :
    - Local : `http://localhost:3000/api/auth/callback/discord`
    - Prod Azure : `https://<fqdn-container-app>/api/auth/callback/discord`
-3. Renseigner `AUTH_DISCORD_ID`, `AUTH_DISCORD_SECRET` et votre `INITIAL_ADMIN_DISCORD_ID` (pour être promu `ADMIN` automatiquement au premier login).
+3. Renseigner `AUTH_DISCORD_ID`, `AUTH_DISCORD_SECRET`, votre `INITIAL_ADMIN_DISCORD_ID` (pour être promu `ADMIN` automatiquement au premier login) et `DISCORD_BOT_TOKEN` pour la publication interactive des raids.
 
 ---
 
