@@ -6,6 +6,8 @@ trigger:
     include:
       - infra/**
 
+pr: none
+
 parameters:
   - name: environment
     displayName: 'Target Environment'
@@ -23,7 +25,7 @@ pool:
 # - AZURE_SERVICE_CONNECTION
 # - TF_BACKEND_RG
 # - TF_BACKEND_SA
-# - POSTGRES_ADMIN_PASSWORD (secret)
+# - DATABASE_URL (secret, URL directe Neon/PostgreSQL avec sslmode)
 # - AUTH_SECRET (secret)
 # - DISCORD_CLIENT_ID
 # - DISCORD_CLIENT_SECRET (secret)
@@ -52,7 +54,7 @@ stages:
   - stage: Apply
     displayName: 'Terraform Apply (${{ parameters.environment }})'
     dependsOn: Plan
-    condition: succeeded()
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:
       - deployment: TerraformApply
         environment: 'guildtool-${{ parameters.environment }}'

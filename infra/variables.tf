@@ -26,36 +26,17 @@ variable "extra_tags" {
   default     = {}
 }
 
-# --- PostgreSQL ---
+# --- Base de données externe (ex: Neon PostgreSQL) ---
 
-variable "postgres_sku_name" {
-  description = "SKU Azure PostgreSQL Flexible Server."
-  type        = string
-  default     = "B_Standard_B1ms"
-}
-
-variable "postgres_storage_mb" {
-  description = "Taille de stockage PostgreSQL en Mo."
-  type        = number
-  default     = 32768
-}
-
-variable "postgres_admin_user" {
-  description = "Login administrateur PostgreSQL."
-  type        = string
-  default     = "guildtooladmin"
-}
-
-variable "postgres_admin_password" {
-  description = "Mot de passe administrateur PostgreSQL."
+variable "database_url" {
+  description = "Chaîne de connexion PostgreSQL externe (ex: Neon direct URL avec ?sslmode=verify-full)."
   type        = string
   sensitive   = true
-}
 
-variable "postgres_db_name" {
-  description = "Nom de la base de données applicative."
-  type        = string
-  default     = "guildtool"
+  validation {
+    condition     = startswith(var.database_url, "postgresql://") || startswith(var.database_url, "postgres://")
+    error_message = "database_url doit être une URL PostgreSQL valide (postgresql://...)."
+  }
 }
 
 # --- Azure Container Registry & Container App ---

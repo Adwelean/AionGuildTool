@@ -22,7 +22,7 @@ GuildTool/
 │   ├── eslint.config.mjs        # Config ESLint Flat Config (Next.js 16 + TypeScript)
 │   ├── next.config.ts           # Standalone output + headers de sécurité HTTP
 │   └── Dockerfile               # Image multi-stage Node 26 + migrations au démarrage
-├── infra/                       # Infrastructure Terraform Azure (Postgres 16, ACR, Container Apps)
+├── infra/                       # Infrastructure Terraform Azure (ACR, Container Apps + DB externe)
 ├── pipelines/                   # Pipelines Azure DevOps (CI App, CD Deploy, CD Infra)
 └── .github/
     ├── workflows/ci.yml         # Pipeline CI GitHub Actions (lint, typecheck, build, audit, Docker)

@@ -17,6 +17,11 @@ parameters:
     type: string # plan | apply
 
 steps:
+  - task: TerraformInstaller@1
+    displayName: 'Install Terraform'
+    inputs:
+      terraformVersion: 'latest'
+
   - task: AzureCLI@2
     displayName: 'Terraform init & ${{ parameters.command }} (${{ parameters.environment }})'
     inputs:
@@ -27,20 +32,6 @@ steps:
       workingDirectory: '${{ parameters.workingDirectory }}'
       inlineScript: |
         set -euo pipefail
-
-        # Installer Terraform si absent (évite la dépendance à une extension Marketplace)
-        if ! command -v terraform >/dev/null 2>&1; then
-          TF_VERSION="1.11.4"
-          TMP_DIR="$(mktemp -d)"
-          curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" -o "${TMP_DIR}/terraform.zip"
-          curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_SHA256SUMS" -o "${TMP_DIR}/SHA256SUMS"
-          (cd "${TMP_DIR}" && sha256sum --ignore-missing -c SHA256SUMS)
-          unzip -o "${TMP_DIR}/terraform.zip" -d "${TMP_DIR}"
-          mkdir -p "${HOME}/.local/bin"
-          mv "${TMP_DIR}/terraform" "${HOME}/.local/bin/terraform"
-          export PATH="${HOME}/.local/bin:${PATH}"
-          rm -rf "${TMP_DIR}"
-        fi
 
         terraform version
 
@@ -89,7 +80,7 @@ steps:
             -var-file="environments/${{ parameters.environment }}.tfvars"
         fi
     env:
-      TF_VAR_postgres_admin_password: $(POSTGRES_ADMIN_PASSWORD)
+      TF_VAR_database_url: $(DATABASE_URL)
       TF_VAR_auth_secret: $(AUTH_SECRET)
       TF_VAR_discord_client_id: $(DISCORD_CLIENT_ID)
       TF_VAR_discord_client_secret: $(DISCORD_CLIENT_SECRET)
