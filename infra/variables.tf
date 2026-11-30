@@ -28,6 +28,12 @@ variable "extra_tags" {
 
 # --- PostgreSQL ---
 
+variable "postgres_version" {
+  description = "Version majeure Azure PostgreSQL Flexible Server."
+  type        = string
+  default     = "18"
+}
+
 variable "postgres_sku_name" {
   description = "SKU Azure PostgreSQL Flexible Server."
   type        = string
@@ -44,6 +50,12 @@ variable "postgres_storage_mb" {
   description = "Taille de stockage PostgreSQL en Mo."
   type        = number
   default     = 32768
+}
+
+variable "postgres_storage_tier" {
+  description = "Niveau de performance du stockage PostgreSQL (ex: P4 pour 32 Go)."
+  type        = string
+  default     = "P4"
 }
 
 variable "postgres_admin_user" {
