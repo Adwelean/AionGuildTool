@@ -21,7 +21,7 @@ GuildTool/
 │   │   └── types/               # Déclarations TypeScript (next-auth.d.ts)
 │   ├── eslint.config.mjs        # Config ESLint Flat Config (Next.js 16 + TypeScript)
 │   ├── next.config.ts           # Standalone output + headers de sécurité HTTP
-│   └── Dockerfile               # Image multi-stage Node 22 + migrations au démarrage
+│   └── Dockerfile               # Image multi-stage Node 26 + migrations au démarrage
 ├── infra/                       # Infrastructure Terraform Azure (Postgres 16, ACR, Container Apps)
 ├── pipelines/                   # Pipelines Azure DevOps (CI App, CD Deploy, CD Infra)
 └── .github/
@@ -68,4 +68,4 @@ GuildTool/
 
 ### 4. Politique de dépendances
 - Rester sur les versions stables (éviter les pré-versions `-rc`, `-alpha`, `canary`).
-- Conserver `@types/node` aligné sur **Node 22 LTS** (`^22`) pour correspondre à `node:22-alpine` (`Dockerfile`) et aux runners CI.
+- Conserver `@types/node` aligné sur **Node 26 LTS** (`^26`) pour correspondre à `node:26-alpine` (`Dockerfile`) et aux runners CI.
