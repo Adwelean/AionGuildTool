@@ -82,6 +82,10 @@ if (isDevAuthEnabled()) {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
+  trustHost:
+    Boolean(process.env.AUTH_URL || process.env.NEXTAUTH_URL) ||
+    process.env.AUTH_TRUST_HOST === "true" ||
+    isDevAuthEnabled(),
   session: { strategy: "jwt" },
   pages: {
     signIn: "/login",
