@@ -19,6 +19,7 @@ pool:
   vmImage: 'ubuntu-latest'
 
 # Variables attendues (Variable Group: guildtool-infra-<env>) :
+# Requis :
 # - AZURE_SERVICE_CONNECTION
 # - TF_BACKEND_RG
 # - TF_BACKEND_SA
@@ -26,6 +27,11 @@ pool:
 # - AUTH_SECRET (secret)
 # - DISCORD_CLIENT_ID
 # - DISCORD_CLIENT_SECRET (secret)
+# Optionnels :
+# - INITIAL_ADMIN_DISCORD_ID
+# - DISCORD_BOT_TOKEN (secret)
+# - DISCORD_CRON_SECRET (secret)
+# - APP_PUBLIC_URL
 variables:
   - group: 'guildtool-infra-${{ parameters.environment }}'
 

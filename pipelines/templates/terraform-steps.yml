@@ -17,23 +17,60 @@ parameters:
     type: string # plan | apply
 
 steps:
-  - task: TerraformInstaller@1
-    displayName: 'Install Terraform'
-    inputs:
-      terraformVersion: 'latest'
-
   - task: AzureCLI@2
     displayName: 'Terraform init & ${{ parameters.command }} (${{ parameters.environment }})'
     inputs:
       azureSubscription: '${{ parameters.azureServiceConnection }}'
+      addSpnToEnvironment: true
       scriptType: 'bash'
       scriptLocation: 'inlineScript'
       workingDirectory: '${{ parameters.workingDirectory }}'
       inlineScript: |
         set -euo pipefail
 
+        # Installer Terraform si absent (évite la dépendance à une extension Marketplace)
+        if ! command -v terraform >/dev/null 2>&1; then
+          TF_VERSION="1.11.4"
+          TMP_DIR="$(mktemp -d)"
+          curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_linux_amd64.zip" -o "${TMP_DIR}/terraform.zip"
+          curl -fsSL "https://releases.hashicorp.com/terraform/${TF_VERSION}/terraform_${TF_VERSION}_SHA256SUMS" -o "${TMP_DIR}/SHA256SUMS"
+          (cd "${TMP_DIR}" && sha256sum --ignore-missing -c SHA256SUMS)
+          unzip -o "${TMP_DIR}/terraform.zip" -d "${TMP_DIR}"
+          mkdir -p "${HOME}/.local/bin"
+          mv "${TMP_DIR}/terraform" "${HOME}/.local/bin/terraform"
+          export PATH="${HOME}/.local/bin:${PATH}"
+          rm -rf "${TMP_DIR}"
+        fi
+
+        terraform version
+
         export ARM_USE_AZUREAD=true
         export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+
+        # Compatibilité Workload Identity Federation (OIDC) et Service Principal classique
+        if [ -n "${servicePrincipalId:-}" ] && [ -n "${tenantId:-}" ]; then
+          export ARM_CLIENT_ID="$servicePrincipalId"
+          export ARM_TENANT_ID="$tenantId"
+          if [ -n "${idToken:-}" ]; then
+            export ARM_USE_OIDC=true
+            export ARM_OIDC_TOKEN="$idToken"
+          elif [ -n "${servicePrincipalKey:-}" ]; then
+            export ARM_CLIENT_SECRET="$servicePrincipalKey"
+          fi
+        fi
+
+        # Protège contre les variables optionnelles non définies dans le Variable Group ("$(VAR)")
+        sanitize_azdo_var() {
+          case "${1:-}" in
+            ""|\$\(*\)) printf '' ;;
+            *) printf '%s' "$1" ;;
+          esac
+        }
+
+        export TF_VAR_initial_admin_discord_id="$(sanitize_azdo_var "${AZDO_INITIAL_ADMIN_DISCORD_ID:-}")"
+        export TF_VAR_discord_bot_token="$(sanitize_azdo_var "${AZDO_DISCORD_BOT_TOKEN:-}")"
+        export TF_VAR_discord_cron_secret="$(sanitize_azdo_var "${AZDO_DISCORD_CRON_SECRET:-}")"
+        export TF_VAR_app_public_url="$(sanitize_azdo_var "${AZDO_APP_PUBLIC_URL:-}")"
 
         terraform init \
           -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
@@ -56,3 +93,7 @@ steps:
       TF_VAR_auth_secret: $(AUTH_SECRET)
       TF_VAR_discord_client_id: $(DISCORD_CLIENT_ID)
       TF_VAR_discord_client_secret: $(DISCORD_CLIENT_SECRET)
+      AZDO_INITIAL_ADMIN_DISCORD_ID: $(INITIAL_ADMIN_DISCORD_ID)
+      AZDO_DISCORD_BOT_TOKEN: $(DISCORD_BOT_TOKEN)
+      AZDO_DISCORD_CRON_SECRET: $(DISCORD_CRON_SECRET)
+      AZDO_APP_PUBLIC_URL: $(APP_PUBLIC_URL)

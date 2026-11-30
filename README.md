@@ -208,8 +208,8 @@ npm audit --omit=dev --audit-level=high
 
 ### Déploiement Azure (Terraform + Azure DevOps)
 
-1. Créer un Storage Account Azure dédié au state Terraform (conteneur `tfstate`).
-2. Copier `infra/environments/dev.tfvars.example` vers `infra/environments/dev.tfvars` (non versionné) ou configurer les Variable Groups Azure DevOps :
-   - `guildtool-infra-dev` / `guildtool-infra-prod` (`AZURE_SERVICE_CONNECTION`, `TF_BACKEND_RG`, `TF_BACKEND_SA`, `POSTGRES_ADMIN_PASSWORD`, `AUTH_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`).
+1. Créer un Storage Account Azure dédié au state Terraform (conteneur `tfstate`) et accorder le rôle **Storage Blob Data Contributor** au Service Principal / Identité OIDC utilisé par Azure DevOps.
+2. Les fichiers non sensibles par environnement sont versionnés dans `infra/environments/` (`dev.tfvars`, `prod.tfvars`). Renseigner uniquement les secrets et identifiants dans les **Variable Groups** Azure DevOps (injectés via `TF_VAR_*`, support OIDC natif) :
+   - `guildtool-infra-dev` / `guildtool-infra-prod` (`AZURE_SERVICE_CONNECTION`, `TF_BACKEND_RG`, `TF_BACKEND_SA`, `POSTGRES_ADMIN_PASSWORD`, `AUTH_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, et optionnellement `INITIAL_ADMIN_DISCORD_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_CRON_SECRET`, `APP_PUBLIC_URL`).
    - `guildtool-deploy-dev` / `guildtool-deploy-prod` (`AZURE_SERVICE_CONNECTION`, `AZURE_RESOURCE_GROUP`, `ACA_NAME`, `ACR_LOGIN_SERVER`, `ACR_REPOSITORY`).
-3. Pour le tout premier provisioning, laisser `bootstrap_placeholder = true` dans les `tfvars` afin que l'Azure Container App démarre avec une image publique le temps que `pipelines/ci-app.yml` pousse la première image dans ACR, puis lancer `pipelines/cd-deploy.yml`.
+3. Pour le tout premier provisioning d'un environnement (`dev` ou `prod`), partir avec `bootstrap_placeholder = true` dans son `.tfvars` le temps que `pipelines/ci-app.yml` pousse la première image dans ACR, puis repasser `bootstrap_placeholder = false` et relancer `cd-infra` *(bascule le port ingress `80 → 3000` et active `/api/health`)* avant `pipelines/cd-deploy.yml`.

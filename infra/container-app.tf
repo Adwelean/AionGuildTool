@@ -65,6 +65,22 @@ resource "azurerm_container_app" "web" {
     value = var.discord_client_secret
   }
 
+  dynamic "secret" {
+    for_each = var.discord_bot_token != "" ? [1] : []
+    content {
+      name  = "discord-bot-token"
+      value = var.discord_bot_token
+    }
+  }
+
+  dynamic "secret" {
+    for_each = var.discord_cron_secret != "" ? [1] : []
+    content {
+      name  = "discord-cron-secret"
+      value = var.discord_cron_secret
+    }
+  }
+
   ingress {
     external_enabled = true
     target_port      = var.bootstrap_placeholder ? 80 : 3000
@@ -123,12 +139,35 @@ resource "azurerm_container_app" "web" {
         secret_name = "discord-client-secret"
       }
 
+      dynamic "env" {
+        for_each = var.app_public_url != "" ? [1] : []
+        content {
+          name  = "AUTH_URL"
+          value = var.app_public_url
+        }
+      }
+      dynamic "env" {
+        for_each = var.discord_bot_token != "" ? [1] : []
+        content {
+          name        = "DISCORD_BOT_TOKEN"
+          secret_name = "discord-bot-token"
+        }
+      }
+      dynamic "env" {
+        for_each = var.discord_cron_secret != "" ? [1] : []
+        content {
+          name        = "DISCORD_CRON_SECRET"
+          secret_name = "discord-cron-secret"
+        }
+      }
+
       dynamic "liveness_probe" {
         for_each = var.bootstrap_placeholder ? [] : [1]
         content {
-          transport = "HTTP"
-          path      = "/api/health"
-          port      = 3000
+          transport     = "HTTP"
+          path          = "/api/health"
+          port          = 3000
+          initial_delay = 15
         }
       }
 
