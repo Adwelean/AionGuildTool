@@ -121,11 +121,29 @@ variable "discord_bot_token" {
   sensitive   = true
 }
 
+variable "discord_public_key" {
+  description = "Clé publique Ed25519 (hex) de l'application Discord pour POST /api/discord/interactions."
+  type        = string
+  default     = ""
+}
+
 variable "discord_cron_secret" {
   description = "Secret Bearer optionnel pour POST /api/raids/discord-sync (distinct de auth_secret)."
   type        = string
   default     = ""
   sensitive   = true
+}
+
+variable "discord_sync_cron_expression" {
+  description = "Expression cron UTC du job de synchronisation Discord (/api/raids/discord-sync)."
+  type        = string
+  default     = "*/30 * * * *"
+}
+
+variable "log_daily_quota_gb" {
+  description = "Quota quotidien maximum d'ingestion Log Analytics en Go (0.15 Go/jour ≈ 4.5 Go/mois dans le quota gratuit 5 Go)."
+  type        = number
+  default     = 0.15
 }
 
 variable "app_public_url" {

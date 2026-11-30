@@ -1,20 +1,16 @@
 import fs from "node:fs";
 import path from "node:path";
-import { SignupStatus } from "../generated/prisma/enums";
 import {
-  ActionRowBuilder,
   Client,
   Events,
   GatewayIntentBits,
   MessageFlags,
-  StringSelectMenuBuilder,
-  StringSelectMenuOptionBuilder,
 } from "discord.js";
 import { prisma } from "../lib/db";
 import {
-  handleDiscordUserSignup,
+  executeDiscordComponentInteraction,
+  parseDiscordComponentKind,
   runAutoDiscordPublishTick,
-  SIGNUP_STATUS_LABELS,
 } from "../lib/discord-bot";
 import { ensureUpcomingRecurringRaids } from "../lib/raid-recurrence";
 
@@ -82,27 +78,6 @@ async function runSchedulerCycle() {
   }
 }
 
-function buildCharacterSelectRow(
-  raidId: string,
-  characters: Array<{ id: string; name: string; isMain: boolean }>,
-  selectedCharId?: string | null
-) {
-  if (characters.length <= 1) return [];
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId(`raid_char:${raidId}`)
-    .setPlaceholder("Changer le personnage pour ce raid")
-    .addOptions(
-      characters.slice(0, 25).map((ch) =>
-        new StringSelectMenuOptionBuilder()
-          .setLabel(ch.isMain ? `${ch.name} (Main)` : ch.name)
-          .setValue(ch.id)
-          .setDefault(ch.id === selectedCharId)
-      )
-    );
-
-  return [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu)];
-}
-
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`[GuildTool Bot] Connecté en tant que ${readyClient.user.tag}`);
   console.log(
@@ -115,74 +90,30 @@ client.once(Events.ClientReady, (readyClient) => {
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
-  if (interaction.isButton() && interaction.customId.startsWith("raid_signup:")) {
-    const [, raidId, rawStatus] = interaction.customId.split(":");
-    if (
-      !raidId ||
-      (rawStatus !== SignupStatus.AVAILABLE &&
-        rawStatus !== SignupStatus.MAYBE &&
-        rawStatus !== SignupStatus.UNAVAILABLE)
-    ) {
-      return;
-    }
+  if (!interaction.isButton() && !interaction.isStringSelectMenu()) return;
 
+  const kind = parseDiscordComponentKind(interaction.customId);
+  if (!kind) return;
+
+  if (kind === "signup" && interaction.isButton()) {
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
-    const res = await handleDiscordUserSignup({
-      raidId,
-      discordUserId: interaction.user.id,
-      discordUsername: interaction.user.username,
-      status: rawStatus as SignupStatus,
-    });
-
-    if (!res.ok) {
-      await interaction.editReply({ content: `❌ ${res.error}` });
-      return;
-    }
-
-    const charLabel = res.chosenCharacter ? ` avec **${res.chosenCharacter.name}**` : "";
-    const confirmNote = res.justConfirmed
-      ? "\n🎉 **Raid confirmé !** Tous les joueurs du groupe ont accepté."
-      : "";
-
-    await interaction.editReply({
-      content: `✅ Disponibilité enregistrée : **${SIGNUP_STATUS_LABELS[res.status]}**${charLabel}.${confirmNote}`,
-      components: buildCharacterSelectRow(
-        raidId,
-        res.allCharacters,
-        res.chosenCharacter?.id
-      ),
-    });
+  } else if (kind === "character" && interaction.isStringSelectMenu()) {
+    await interaction.deferUpdate();
+  } else {
     return;
   }
 
-  if (interaction.isStringSelectMenu() && interaction.customId.startsWith("raid_char:")) {
-    const [, raidId] = interaction.customId.split(":");
-    const selectedCharId = interaction.values[0];
-    if (!raidId || !selectedCharId) return;
+  const replyPayload = await executeDiscordComponentInteraction({
+    customId: interaction.customId,
+    values: interaction.isStringSelectMenu() ? interaction.values : undefined,
+    discordUserId: interaction.user.id,
+    discordUsername: interaction.user.username,
+  });
 
-    await interaction.deferUpdate();
-
-    const res = await handleDiscordUserSignup({
-      raidId,
-      discordUserId: interaction.user.id,
-      discordUsername: interaction.user.username,
-      characterId: selectedCharId,
-    });
-
-    if (!res.ok) {
-      await interaction.editReply({ content: `❌ ${res.error}`, components: [] });
-      return;
-    }
-
-    const charLabel = res.chosenCharacter ? `**${res.chosenCharacter.name}**` : "aucun";
+  if (replyPayload) {
     await interaction.editReply({
-      content: `✅ Personnage mis à jour : ${charLabel} (**${SIGNUP_STATUS_LABELS[res.status]}**).`,
-      components: buildCharacterSelectRow(
-        raidId,
-        res.allCharacters,
-        res.chosenCharacter?.id
-      ),
+      content: replyPayload.content,
+      components: replyPayload.components,
     });
   }
 });

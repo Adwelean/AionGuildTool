@@ -8,6 +8,7 @@ resource "azurerm_log_analytics_workspace" "main" {
   resource_group_name = azurerm_resource_group.main.name
   sku                 = "PerGB2018"
   retention_in_days   = 30
+  daily_quota_gb      = var.log_daily_quota_gb
   tags                = local.common_tags
 }
 
@@ -153,6 +154,13 @@ resource "azurerm_container_app" "web" {
         }
       }
       dynamic "env" {
+        for_each = var.discord_public_key != "" ? [1] : []
+        content {
+          name  = "DISCORD_PUBLIC_KEY"
+          value = var.discord_public_key
+        }
+      }
+      dynamic "env" {
         for_each = var.discord_cron_secret != "" ? [1] : []
         content {
           name        = "DISCORD_CRON_SECRET"
@@ -186,6 +194,66 @@ resource "azurerm_container_app" "web" {
       # L'image est mise à jour par cd-deploy.yml après le premier déploiement
       template[0].container[0].image,
     ]
+  }
+
+  depends_on = [
+    azurerm_role_assignment.aca_acr_pull,
+  ]
+}
+
+resource "azurerm_container_app_job" "discord_sync" {
+  count = !var.bootstrap_placeholder && var.discord_cron_secret != "" ? 1 : 0
+
+  name                         = "job-${local.name_prefix}-discord-sync"
+  location                     = azurerm_resource_group.main.location
+  resource_group_name          = azurerm_resource_group.main.name
+  container_app_environment_id = azurerm_container_app_environment.main.id
+  replica_timeout_in_seconds   = 120
+  replica_retry_limit          = 1
+  tags                         = local.common_tags
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.aca.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.main.login_server
+    identity = azurerm_user_assigned_identity.aca.id
+  }
+
+  secret {
+    name  = "discord-cron-secret"
+    value = var.discord_cron_secret
+  }
+
+  schedule_trigger_config {
+    cron_expression          = var.discord_sync_cron_expression
+    parallelism              = 1
+    replica_completion_count = 1
+  }
+
+  template {
+    container {
+      name   = "discord-sync"
+      image  = "${azurerm_container_registry.main.login_server}/${var.image_name}:latest"
+      cpu    = 0.25
+      memory = "0.5Gi"
+
+      command = ["node", "-e"]
+      args = [
+        "fetch(process.env.SYNC_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.DISCORD_CRON_SECRET }, signal: AbortSignal.timeout(90000) }).then(async (r) => { const t = await r.text(); console.log(r.status, t); if (!r.ok) process.exit(1); })"
+      ]
+
+      env {
+        name  = "SYNC_URL"
+        value = "https://${azurerm_container_app.web.ingress[0].fqdn}/api/raids/discord-sync"
+      }
+      env {
+        name        = "DISCORD_CRON_SECRET"
+        secret_name = "discord-cron-secret"
+      }
+    }
   }
 
   depends_on = [
