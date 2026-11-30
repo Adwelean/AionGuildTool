@@ -6,7 +6,7 @@ trigger:
     include:
       - infra/**
 
-pr: none
+#pr: none
 
 parameters:
   - name: environment
@@ -54,7 +54,7 @@ stages:
   - stage: Apply
     displayName: 'Terraform Apply (${{ parameters.environment }})'
     dependsOn: Plan
-    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+    #condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:
       - deployment: TerraformApply
         environment: 'guildtool-${{ parameters.environment }}'
