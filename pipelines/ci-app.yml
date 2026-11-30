@@ -41,7 +41,8 @@ stages:
               npm run lint
               npm run typecheck
               npm run build
-            displayName: 'Install, lint, typecheck and build Next.js'
+              npm audit --omit=dev --audit-level=high
+            displayName: 'Install, lint, typecheck, build and audit Next.js'
             env:
               DATABASE_URL: 'postgresql://build:build@localhost:5432/build?schema=public'
               AUTH_SECRET: 'ci-build-placeholder-secret'

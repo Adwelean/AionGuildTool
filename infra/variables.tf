@@ -132,3 +132,23 @@ variable "initial_admin_discord_id" {
   type        = string
   default     = ""
 }
+
+variable "discord_bot_token" {
+  description = "Token du bot Discord (optionnel, pour publier les raids depuis l'app web)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "discord_cron_secret" {
+  description = "Secret Bearer optionnel pour POST /api/raids/discord-sync (distinct de auth_secret)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "app_public_url" {
+  description = "URL publique HTTPS optionnelle de l'application (AUTH_URL) pour les liens dans les embeds Discord."
+  type        = string
+  default     = ""
+}
