@@ -79,6 +79,13 @@
       <img src="./docs/screenshots/profile.png" alt="Personnages et disponibilités GuildTool" width="100%" />
     </td>
   </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>Bot Discord interactif &amp; suivi des présences</strong><br/>
+      <sub>Embed des escouades, compteur de confirmation du groupe et boutons Dispo / Peut-être / Absent</sub><br/><br/>
+      <img src="./docs/screenshots/discord-bot.png" alt="Message interactif Discord GuildTool" width="654" />
+    </td>
+  </tr>
 </table>
 
 ---
