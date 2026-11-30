@@ -1,6 +1,5 @@
 locals {
-  database_url = "postgresql://${var.postgres_admin_user}:${urlencode(var.postgres_admin_password)}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${var.postgres_db_name}?sslmode=require"
-  app_image    = var.bootstrap_placeholder ? "mcr.microsoft.com/k8se/quickstart:latest" : "${azurerm_container_registry.main.login_server}/${var.image_name}:${var.image_tag}"
+  app_image = var.bootstrap_placeholder ? "mcr.microsoft.com/k8se/quickstart:latest" : "${azurerm_container_registry.main.login_server}/${var.image_name}:${var.image_tag}"
 }
 
 resource "azurerm_log_analytics_workspace" "main" {
@@ -52,7 +51,7 @@ resource "azurerm_container_app" "web" {
 
   secret {
     name  = "database-url"
-    value = local.database_url
+    value = var.database_url
   }
 
   secret {
@@ -191,6 +190,5 @@ resource "azurerm_container_app" "web" {
 
   depends_on = [
     azurerm_role_assignment.aca_acr_pull,
-    azurerm_postgresql_flexible_server_database.app,
   ]
 }
