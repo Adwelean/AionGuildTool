@@ -1,0 +1,70 @@
+trigger: none
+
+resources:
+  pipelines:
+    - pipeline: ciApp
+      source: 'ci-app'
+      trigger:
+        branches:
+          include:
+            - main
+
+parameters:
+  - name: environment
+    displayName: 'Target Environment'
+    type: string
+    default: 'dev'
+    values:
+      - dev
+      - prod
+  - name: imageTag
+    displayName: 'Image Tag (laisser "auto" pour utiliser le BuildId du pipeline CI)'
+    type: string
+    default: 'auto'
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+# Variables attendues (Variable Group: guildtool-deploy-<env>) :
+# - AZURE_SERVICE_CONNECTION
+# - AZURE_RESOURCE_GROUP
+# - ACA_NAME
+# - ACR_LOGIN_SERVER
+# - ACR_REPOSITORY (ex: guildtool-web)
+variables:
+  - group: 'guildtool-deploy-${{ parameters.environment }}'
+
+stages:
+  - stage: Deploy
+    displayName: 'Deploy to Azure Container Apps (${{ parameters.environment }})'
+    jobs:
+      - deployment: DeployContainerApp
+        environment: 'guildtool-${{ parameters.environment }}'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - task: AzureCLI@2
+                  displayName: 'Update Container App image'
+                  inputs:
+                    azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
+                    scriptType: 'bash'
+                    scriptLocation: 'inlineScript'
+                    inlineScript: |
+                      set -euo pipefail
+
+                      TAG="${{ parameters.imageTag }}"
+                      if [ "$TAG" = "auto" ]; then
+                        TAG="$(resources.pipeline.ciApp.runID)"
+                      fi
+                      if [ -z "$TAG" ]; then
+                        TAG="latest"
+                      fi
+
+                      IMAGE="$(ACR_LOGIN_SERVER)/$(ACR_REPOSITORY):${TAG}"
+                      echo "Deploying image: $IMAGE"
+
+                      az containerapp update \
+                        --name "$(ACA_NAME)" \
+                        --resource-group "$(AZURE_RESOURCE_GROUP)" \
+                        --image "$IMAGE"

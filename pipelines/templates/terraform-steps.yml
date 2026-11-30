@@ -1,0 +1,58 @@
+parameters:
+  - name: azureServiceConnection
+    type: string
+  - name: workingDirectory
+    type: string
+    default: '$(System.DefaultWorkingDirectory)/infra'
+  - name: environment
+    type: string
+  - name: backendResourceGroup
+    type: string
+  - name: backendStorageAccount
+    type: string
+  - name: backendContainerName
+    type: string
+    default: 'tfstate'
+  - name: command
+    type: string # plan | apply
+
+steps:
+  - task: TerraformInstaller@1
+    displayName: 'Install Terraform'
+    inputs:
+      terraformVersion: 'latest'
+
+  - task: AzureCLI@2
+    displayName: 'Terraform init & ${{ parameters.command }} (${{ parameters.environment }})'
+    inputs:
+      azureSubscription: '${{ parameters.azureServiceConnection }}'
+      scriptType: 'bash'
+      scriptLocation: 'inlineScript'
+      workingDirectory: '${{ parameters.workingDirectory }}'
+      inlineScript: |
+        set -euo pipefail
+
+        export ARM_USE_AZUREAD=true
+        export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+
+        terraform init \
+          -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
+          -backend-config="storage_account_name=${{ parameters.backendStorageAccount }}" \
+          -backend-config="container_name=${{ parameters.backendContainerName }}" \
+          -backend-config="key=guildtool-${{ parameters.environment }}.tfstate"
+
+        terraform validate
+
+        if [ "${{ parameters.command }}" = "plan" ]; then
+          terraform plan \
+            -var-file="environments/${{ parameters.environment }}.tfvars" \
+            -out="tfplan-${{ parameters.environment }}"
+        elif [ "${{ parameters.command }}" = "apply" ]; then
+          terraform apply -auto-approve \
+            -var-file="environments/${{ parameters.environment }}.tfvars"
+        fi
+    env:
+      TF_VAR_postgres_admin_password: $(POSTGRES_ADMIN_PASSWORD)
+      TF_VAR_auth_secret: $(AUTH_SECRET)
+      TF_VAR_discord_client_id: $(DISCORD_CLIENT_ID)
+      TF_VAR_discord_client_secret: $(DISCORD_CLIENT_SECRET)

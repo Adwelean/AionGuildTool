@@ -1,0 +1,252 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  RAID_LEADER
+  MEMBER
+  PENDING
+}
+
+enum MemberStatus {
+  ACTIVE
+  PAUSED
+  INACTIVE
+}
+
+enum CombatRole {
+  TANK
+  HEAL
+  DPS
+  SUPPORT
+}
+
+enum RaidStatus {
+  DRAFT
+  OPEN
+  PUBLISHED
+  ARCHIVED
+}
+
+enum SignupStatus {
+  AVAILABLE
+  MAYBE
+  UNAVAILABLE
+}
+
+enum RaidRecurrence {
+  NONE
+  WEEKLY
+  BIWEEKLY
+}
+
+enum PresetScope {
+  SQUAD
+  RAID
+}
+
+model GuildSettings {
+  id                    String    @id @default("default")
+  guildName             String    @default("Guilde Aion 2")
+  guildLogoUrl          String?
+  customBackgroundUrl   String?
+  discordWebhookUrl     String?
+  discordBotGuildId     String?
+  discordBotChannelId   String?
+  announcementTitle     String?
+  announcementBody      String?
+  announcementVariant   String    @default("INFO")
+  announcementUpdatedAt DateTime?
+  updatedAt             DateTime  @updatedAt
+}
+
+model User {
+  id              String       @id @default(cuid())
+  discordId       String?      @unique
+  discordUsername String?      @unique
+  displayName     String
+  avatarUrl       String?
+  role            UserRole     @default(PENDING)
+  status          MemberStatus @default(ACTIVE)
+  isShadow        Boolean      @default(false)
+  notes           String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  characters           Character[]
+  weeklyAvailabilities WeeklyAvailability[]
+  raidSignups          RaidSignup[]
+  createdRaids         Raid[]
+  createdPresets       CompositionPreset[]
+}
+
+model GameClass {
+  id           String       @id @default(cuid())
+  name         String       @unique
+  color        String       @default("#6366f1")
+  allowedRoles CombatRole[]
+  sortOrder    Int          @default(0)
+
+  characters Character[]
+}
+
+model Character {
+  id            String      @id @default(cuid())
+  userId        String
+  name          String
+  avatarUrl     String?
+  region        String?
+  serverName    String?
+  gameClassId   String
+  primaryRole   CombatRole
+  secondaryRole CombatRole?
+  isMain        Boolean     @default(false)
+  gearScore     Int?
+  combatPower   Int?
+  notes         String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  user        User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gameClass   GameClass               @relation(fields: [gameClassId], references: [id], onDelete: Restrict)
+  raidSignups RaidSignup[]
+  raidSlots   RaidSlot[]
+  presetSlots CompositionPresetSlot[]
+
+  @@index([userId])
+}
+
+model WeeklyAvailability {
+  id        String   @id @default(cuid())
+  userId    String
+  /// 0 = Lundi, 1 = Mardi, ..., 6 = Dimanche
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  note      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dayOfWeek])
+}
+
+model RaidTemplate {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  description   String?
+  groupCount    Int      @default(2)
+  groupSize     Int      @default(5)
+  targetTanks   Int      @default(2)
+  targetHeals   Int      @default(2)
+  targetDps     Int      @default(6)
+  targetSupport Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Raid {
+  id                      String         @id @default(cuid())
+  title                   String
+  instanceName            String?
+  description             String?
+  scheduledAt             DateTime
+  durationMinutes         Int            @default(120)
+  groupCount              Int            @default(2)
+  groupSize               Int            @default(5)
+  targetTanks             Int            @default(2)
+  targetHeals             Int            @default(2)
+  targetDps               Int            @default(6)
+  targetSupport           Int            @default(0)
+  status                  RaidStatus     @default(OPEN)
+  recurrence              RaidRecurrence @default(NONE)
+  recurrenceSeriesId      String?
+  copyCompositionOnRepeat Boolean        @default(true)
+  archivedAt              DateTime?
+  resultNote              String?
+  discordChannelId        String?
+  discordMessageId        String?
+  discordPublishedAt      DateTime?
+  discordConfirmedAt      DateTime?
+  discordAutoPublishHours Int?
+  createdById             String
+  publishedAt             DateTime?
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+
+  createdBy User         @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  signups   RaidSignup[]
+  slots     RaidSlot[]
+
+  @@index([scheduledAt])
+  @@index([recurrenceSeriesId, scheduledAt])
+}
+
+model RaidSignup {
+  id          String       @id @default(cuid())
+  raidId      String
+  userId      String
+  characterId String?
+  status      SignupStatus @default(AVAILABLE)
+  comment     String?
+  updatedAt   DateTime     @updatedAt
+
+  raid      Raid       @relation(fields: [raidId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  @@unique([raidId, userId])
+}
+
+model RaidSlot {
+  id           String      @id @default(cuid())
+  raidId       String
+  groupIndex   Int
+  slotIndex    Int
+  characterId  String
+  roleOverride CombatRole?
+
+  raid      Raid      @relation(fields: [raidId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([raidId, groupIndex, slotIndex])
+  @@unique([raidId, characterId])
+}
+
+model CompositionPreset {
+  id          String      @id @default(cuid())
+  name        String
+  scope       PresetScope @default(SQUAD)
+  groupCount  Int         @default(1)
+  groupSize   Int         @default(5)
+  createdById String
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  createdBy User                    @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  slots     CompositionPresetSlot[]
+
+  @@index([scope])
+}
+
+model CompositionPresetSlot {
+  id           String      @id @default(cuid())
+  presetId     String
+  groupIndex   Int         @default(0)
+  slotIndex    Int
+  characterId  String
+  roleOverride CombatRole?
+
+  preset    CompositionPreset @relation(fields: [presetId], references: [id], onDelete: Cascade)
+  character Character         @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([presetId, groupIndex, slotIndex])
+  @@unique([presetId, characterId])
+}

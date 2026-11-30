@@ -1,0 +1,66 @@
+trigger:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - app/**
+
+pr:
+  branches:
+    include:
+      - main
+  paths:
+    include:
+      - app/**
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  # À définir dans Azure DevOps (Library / Pipeline Variables) :
+  # - ACR_SERVICE_CONNECTION
+  # - ACR_REPOSITORY (ex: guildtool-web)
+  imageTag: '$(Build.BuildId)'
+
+stages:
+  - stage: Validate
+    displayName: 'Lint, Typecheck & Build'
+    jobs:
+      - job: TestAndBuild
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '22.x'
+            displayName: 'Use Node.js 22'
+
+          - script: |
+              cd app
+              npm ci
+              npx prisma generate
+              npm run lint
+              npm run typecheck
+              npm run build
+            displayName: 'Install, lint, typecheck and build Next.js'
+            env:
+              DATABASE_URL: 'postgresql://build:build@localhost:5432/build?schema=public'
+              AUTH_SECRET: 'ci-build-placeholder-secret'
+
+  - stage: PublishImage
+    displayName: 'Build & Push Docker Image'
+    dependsOn: Validate
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: DockerBuildPush
+        steps:
+          - task: Docker@2
+            displayName: 'Build and push image to ACR'
+            inputs:
+              containerRegistry: '$(ACR_SERVICE_CONNECTION)'
+              repository: '$(ACR_REPOSITORY)'
+              command: 'buildAndPush'
+              Dockerfile: 'app/Dockerfile'
+              buildContext: 'app'
+              tags: |
+                $(imageTag)
+                latest

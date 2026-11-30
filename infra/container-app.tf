@@ -1,0 +1,157 @@
+locals {
+  database_url = "postgresql://${var.postgres_admin_user}:${urlencode(var.postgres_admin_password)}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${var.postgres_db_name}?sslmode=require"
+  app_image    = var.bootstrap_placeholder ? "mcr.microsoft.com/k8se/quickstart:latest" : "${azurerm_container_registry.main.login_server}/${var.image_name}:${var.image_tag}"
+}
+
+resource "azurerm_log_analytics_workspace" "main" {
+  name                = "law-${local.name_prefix}"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  sku                 = "PerGB2018"
+  retention_in_days   = 30
+  tags                = local.common_tags
+}
+
+resource "azurerm_container_app_environment" "main" {
+  name                       = "cae-${local.name_prefix}"
+  location                   = azurerm_resource_group.main.location
+  resource_group_name        = azurerm_resource_group.main.name
+  log_analytics_workspace_id = azurerm_log_analytics_workspace.main.id
+  tags                       = local.common_tags
+}
+
+resource "azurerm_user_assigned_identity" "aca" {
+  name                = "id-aca-${local.name_prefix}"
+  location            = azurerm_resource_group.main.location
+  resource_group_name = azurerm_resource_group.main.name
+  tags                = local.common_tags
+}
+
+resource "azurerm_role_assignment" "aca_acr_pull" {
+  scope                = azurerm_container_registry.main.id
+  role_definition_name = "AcrPull"
+  principal_id         = azurerm_user_assigned_identity.aca.principal_id
+}
+
+resource "azurerm_container_app" "web" {
+  name                         = "ca-${local.name_prefix}"
+  container_app_environment_id = azurerm_container_app_environment.main.id
+  resource_group_name          = azurerm_resource_group.main.name
+  revision_mode                = "Single"
+  tags                         = local.common_tags
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.aca.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.main.login_server
+    identity = azurerm_user_assigned_identity.aca.id
+  }
+
+  secret {
+    name  = "database-url"
+    value = local.database_url
+  }
+
+  secret {
+    name  = "auth-secret"
+    value = var.auth_secret
+  }
+
+  secret {
+    name  = "discord-client-secret"
+    value = var.discord_client_secret
+  }
+
+  ingress {
+    external_enabled = true
+    target_port      = var.bootstrap_placeholder ? 80 : 3000
+    transport        = "auto"
+
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+
+  template {
+    min_replicas = var.aca_min_replicas
+    max_replicas = var.aca_max_replicas
+
+    container {
+      name   = "guildtool-web"
+      image  = local.app_image
+      cpu    = var.aca_cpu
+      memory = var.aca_memory
+
+      env {
+        name  = "NODE_ENV"
+        value = "production"
+      }
+      env {
+        name  = "PORT"
+        value = "3000"
+      }
+      env {
+        name  = "HOSTNAME"
+        value = "0.0.0.0"
+      }
+      env {
+        name  = "AUTH_TRUST_HOST"
+        value = "true"
+      }
+      env {
+        name  = "AUTH_DISCORD_ID"
+        value = var.discord_client_id
+      }
+      env {
+        name  = "INITIAL_ADMIN_DISCORD_ID"
+        value = var.initial_admin_discord_id
+      }
+      env {
+        name        = "DATABASE_URL"
+        secret_name = "database-url"
+      }
+      env {
+        name        = "AUTH_SECRET"
+        secret_name = "auth-secret"
+      }
+      env {
+        name        = "AUTH_DISCORD_SECRET"
+        secret_name = "discord-client-secret"
+      }
+
+      dynamic "liveness_probe" {
+        for_each = var.bootstrap_placeholder ? [] : [1]
+        content {
+          transport = "HTTP"
+          path      = "/api/health"
+          port      = 3000
+        }
+      }
+
+      dynamic "readiness_probe" {
+        for_each = var.bootstrap_placeholder ? [] : [1]
+        content {
+          transport = "HTTP"
+          path      = "/api/health"
+          port      = 3000
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      # L'image est mise à jour par cd-deploy.yml après le premier déploiement
+      template[0].container[0].image,
+    ]
+  }
+
+  depends_on = [
+    azurerm_role_assignment.aca_acr_pull,
+    azurerm_postgresql_flexible_server_database.app,
+  ]
+}
