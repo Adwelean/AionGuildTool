@@ -13,6 +13,9 @@ parameters:
   - name: backendContainerName
     type: string
     default: 'tfstate'
+  - name: bootstrapPlaceholder
+    type: string
+    default: 'from_tfvars'
   - name: command
     type: string # plan | apply
 
@@ -71,13 +74,20 @@ steps:
 
         terraform validate
 
+        EXTRA_VAR_ARGS=()
+        if [ "${{ parameters.bootstrapPlaceholder }}" = "true" ] || [ "${{ parameters.bootstrapPlaceholder }}" = "false" ]; then
+          EXTRA_VAR_ARGS+=(-var="bootstrap_placeholder=${{ parameters.bootstrapPlaceholder }}")
+        fi
+
         if [ "${{ parameters.command }}" = "plan" ]; then
           terraform plan \
             -var-file="environments/${{ parameters.environment }}.tfvars" \
+            "${EXTRA_VAR_ARGS[@]}" \
             -out="tfplan-${{ parameters.environment }}"
         elif [ "${{ parameters.command }}" = "apply" ]; then
           terraform apply -auto-approve \
-            -var-file="environments/${{ parameters.environment }}.tfvars"
+            -var-file="environments/${{ parameters.environment }}.tfvars" \
+            "${EXTRA_VAR_ARGS[@]}"
         fi
     env:
       TF_VAR_database_url: $(DATABASE_URL)

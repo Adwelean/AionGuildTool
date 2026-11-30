@@ -16,6 +16,14 @@ parameters:
     values:
       - dev
       - prod
+  - name: bootstrapPlaceholder
+    displayName: 'Override bootstrap_placeholder (utiliser "true" au tout 1er deploy avant le 1er push ACR)'
+    type: string
+    default: 'from_tfvars'
+    values:
+      - from_tfvars
+      - 'true'
+      - 'false'
 
 pool:
   vmImage: 'ubuntu-latest'
@@ -49,6 +57,7 @@ stages:
               environment: '${{ parameters.environment }}'
               backendResourceGroup: '$(TF_BACKEND_RG)'
               backendStorageAccount: '$(TF_BACKEND_SA)'
+              bootstrapPlaceholder: '${{ parameters.bootstrapPlaceholder }}'
               command: 'plan'
 
   - stage: Apply
@@ -69,4 +78,5 @@ stages:
                     environment: '${{ parameters.environment }}'
                     backendResourceGroup: '$(TF_BACKEND_RG)'
                     backendStorageAccount: '$(TF_BACKEND_SA)'
+                    bootstrapPlaceholder: '${{ parameters.bootstrapPlaceholder }}'
                     command: 'apply'
