@@ -79,6 +79,13 @@
       <img src="./docs/screenshots/profile.png" alt="Personnages et disponibilités GuildTool" width="100%" />
     </td>
   </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <strong>Bot Discord interactif &amp; suivi des présences</strong><br/>
+      <sub>Embed des escouades, compteur de confirmation du groupe et boutons Dispo / Peut-être / Absent</sub><br/><br/>
+      <img src="./docs/screenshots/discord-bot.png" alt="Message interactif Discord GuildTool" width="654" />
+    </td>
+  </tr>
 </table>
 
 ---
@@ -112,7 +119,7 @@
 | **Backend & Auth** | Route Handlers Next.js, Auth.js (`next-auth` v5 beta, Discord OAuth2 + Dev Credentials), Zod v4 |
 | **Base de données** | PostgreSQL 16, Prisma 7 (`prisma-client` + `@prisma/adapter-pg` + `pg`) |
 | **Bot Discord** | `discord.js` v14 (Gateway interactions + scheduler récurrence/auto-publication) |
-| **Infra & CI/CD** | Docker multi-stage (Node 22 Alpine), GitHub Actions, Dependabot, Terraform Azure & Azure DevOps |
+| **Infra & CI/CD** | Docker multi-stage (Node 26 Alpine), GitHub Actions, Dependabot, Terraform Azure & Azure DevOps |
 
 ---
 
