@@ -880,15 +880,15 @@ export function RosterClient({
         {filteredMembers.map((member) => (
           <Card key={member.id} className="transition hover:border-slate-300 dark:hover:border-white/15">
             <CardContent className="space-y-3 pt-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-start gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap">
+                <div className="flex min-w-0 flex-1 items-start gap-3">
                   <UserAvatar
                     name={member.displayName}
                     image={member.avatarUrl}
                     size="md"
                     accentColor={member.characters[0]?.gameClass.color}
                   />
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-semibold text-slate-900 dark:text-white">
                         {member.displayName}
@@ -909,7 +909,7 @@ export function RosterClient({
                       )}
                     </div>
                     {member.discordUsername && (
-                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
                         @{member.discordUsername}
                       </div>
                     )}
@@ -917,14 +917,14 @@ export function RosterClient({
                 </div>
 
                 {isOfficer && (
-                  <div className="flex flex-wrap items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     {isAdmin && member.id !== currentUserId && (
                       <Select
                         value={member.role}
                         onChange={(e) =>
                           handleUpdateMember(member.id, { role: e.target.value as UserRole })
                         }
-                        className="h-8 w-36 text-xs"
+                        className="h-8 w-32 text-xs"
                         aria-label="Rôle guilde"
                       >
                         <option value={UserRole.ADMIN}>Chef de guilde</option>
@@ -1060,19 +1060,19 @@ export function RosterClient({
                     })}
                   </div>
                   {DAYS_OF_WEEK.some((_, idx) => availDays[idx]?.enabled) && (
-                    <div className="grid gap-1.5 sm:grid-cols-2">
+                    <div className="space-y-1.5">
                       {DAYS_OF_WEEK.map((dayLabel, dayIdx) => {
                         const dayState = availDays[dayIdx];
                         if (!dayState?.enabled) return null;
                         return (
                           <div
                             key={dayLabel}
-                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-800 dark:bg-slate-900"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-800 dark:bg-slate-900"
                           >
                             <span className="font-medium text-slate-700 dark:text-slate-200">
-                              {dayLabel.slice(0, 3)}.
+                              {dayLabel}
                             </span>
-                            <div className="flex items-center gap-1">
+                            <div className="flex items-center gap-1.5">
                               <Input
                                 type="time"
                                 value={dayState.startTime}
@@ -1085,7 +1085,7 @@ export function RosterClient({
                                     },
                                   }))
                                 }
-                                className="h-7 w-24 px-1.5 text-[11px]"
+                                className="h-7 w-auto min-w-[108px] px-2 text-xs"
                               />
                               <span className="text-slate-400">–</span>
                               <Input
@@ -1100,7 +1100,7 @@ export function RosterClient({
                                     },
                                   }))
                                 }
-                                className="h-7 w-24 px-1.5 text-[11px]"
+                                className="h-7 w-auto min-w-[108px] px-2 text-xs"
                               />
                             </div>
                           </div>
