@@ -21,6 +21,11 @@ import type {
 } from "@/app/(dashboard)/raids/[id]/raid-detail-client";
 import { CharacterExternalLinks } from "@/components/characters/kisk-link";
 import { PresetBar } from "@/components/raid-builder/preset-bar";
+import {
+  PlacedSlotSignupBadge,
+  PoolCharacterSignupBadge,
+  type PlacedSignupSummary,
+} from "@/components/raid-builder/signup-status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,6 +58,7 @@ interface PoolCharacterItem {
   combatPower: number | null;
   gameClass: { id: string; name: string; color: string };
   signupStatus: SignupStatus | null;
+  alternateSignup: { status: SignupStatus; characterName: string } | null;
   signupComment: string | null;
   matchesWeeklyAvailability: boolean;
 }
@@ -127,26 +133,12 @@ function DraggablePoolCard({
             {item.combatPower ? (
               <span>· CP {formatCombatPower(item.combatPower)}</span>
             ) : null}
-            {item.signupStatus === SignupStatus.AVAILABLE && (
-              <span className="rounded bg-emerald-500/15 px-1 text-emerald-800 dark:text-emerald-300">
-                Dispo
-              </span>
-            )}
-            {item.signupStatus === SignupStatus.MAYBE && (
-              <span className="rounded bg-amber-500/15 px-1 text-amber-800 dark:text-amber-300">
-                Peut-être
-              </span>
-            )}
-            {item.signupStatus === SignupStatus.UNAVAILABLE && (
-              <span className="rounded bg-rose-500/15 px-1 text-rose-800 dark:text-rose-300">
-                Absent
-              </span>
-            )}
-            {!item.signupStatus && item.matchesWeeklyAvailability && (
-              <span className="rounded bg-sky-500/15 px-1 text-sky-800 dark:text-sky-300">
-                Dispo type
-              </span>
-            )}
+            <PoolCharacterSignupBadge
+              signupStatus={item.signupStatus}
+              alternateSignup={item.alternateSignup}
+              matchesWeeklyAvailability={item.matchesWeeklyAvailability}
+              comment={item.signupComment}
+            />
           </div>
         </div>
       </div>
@@ -174,12 +166,14 @@ function DroppableSlot({
   groupIndex,
   slotIndex,
   slot,
+  signup,
   onRemove,
   onRoleOverride,
 }: {
   groupIndex: number;
   slotIndex: number;
   slot: RaidSlotDTO | undefined;
+  signup: PlacedSignupSummary | null;
   onRemove: (groupIndex: number, slotIndex: number) => void;
   onRoleOverride: (groupIndex: number, slotIndex: number, role: CombatRole) => void;
 }) {
@@ -282,7 +276,7 @@ function DroppableSlot({
           </div>
 
           <div className="flex items-center justify-between gap-2 pl-5 text-[11px] text-slate-500 dark:text-slate-400">
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: slot.character.gameClass.color }}
@@ -294,6 +288,10 @@ function DroppableSlot({
                   : ""}
                 {slot.character.user.isShadow ? " · Shadow" : ""}
               </span>
+              <PlacedSlotSignupBadge
+                signup={signup}
+                placedCharacterId={slot.characterId}
+              />
             </div>
             <CharacterExternalLinks
               name={slot.character.name}
@@ -443,8 +441,12 @@ export function RaidBuilder({
   const raidDate = useMemo(() => new Date(raid.scheduledAt), [raid.scheduledAt]);
   const raidWeekday = useMemo(() => toFrenchWeekdayIndex(raidDate), [raidDate]);
 
+  const signupByUser = useMemo(
+    () => new Map(raid.signups.map((s) => [s.userId, s])),
+    [raid.signups]
+  );
+
   const allPoolItems = useMemo<PoolCharacterItem[]>(() => {
-    const signupByUser = new Map(raid.signups.map((s) => [s.userId, s]));
     const items: PoolCharacterItem[] = [];
 
     for (const member of rosterMembers) {
@@ -452,8 +454,20 @@ export function RaidBuilder({
       const matchesWeekly = member.weeklyAvailabilities.some(
         (a) => a.dayOfWeek === raidWeekday
       );
+      const chosenCharacterName = signup?.characterId
+        ? (member.characters.find((c) => c.id === signup.characterId)?.name ??
+          signup.character?.name ??
+          null)
+        : null;
 
       for (const char of member.characters) {
+        const hasChosenOtherCharacter = Boolean(
+          signup &&
+            signup.status !== SignupStatus.UNAVAILABLE &&
+            signup.characterId &&
+            signup.characterId !== char.id
+        );
+
         items.push({
           characterId: char.id,
           userId: member.id,
@@ -470,7 +484,14 @@ export function RaidBuilder({
           secondaryRole: char.secondaryRole,
           combatPower: char.combatPower,
           gameClass: char.gameClass,
-          signupStatus: signup?.status ?? null,
+          signupStatus: hasChosenOtherCharacter ? null : (signup?.status ?? null),
+          alternateSignup:
+            hasChosenOtherCharacter && signup
+              ? {
+                  status: signup.status,
+                  characterName: chosenCharacterName ?? "autre perso",
+                }
+              : null,
           signupComment: signup?.comment ?? null,
           matchesWeeklyAvailability: matchesWeekly,
         });
@@ -480,13 +501,20 @@ export function RaidBuilder({
     const score = (i: PoolCharacterItem) => {
       if (i.signupStatus === SignupStatus.AVAILABLE) return 0;
       if (i.signupStatus === SignupStatus.MAYBE) return 1;
-      if (i.matchesWeeklyAvailability && i.signupStatus !== SignupStatus.UNAVAILABLE) return 2;
-      if (i.signupStatus === SignupStatus.UNAVAILABLE) return 4;
-      return 3;
+      if (
+        !i.alternateSignup &&
+        i.matchesWeeklyAvailability &&
+        i.signupStatus !== SignupStatus.UNAVAILABLE
+      ) {
+        return 2;
+      }
+      if (!i.signupStatus && !i.alternateSignup) return 3;
+      if (i.alternateSignup) return 4;
+      return 5;
     };
 
     return items.sort((a, b) => score(a) - score(b) || a.charName.localeCompare(b.charName));
-  }, [rosterMembers, raid.signups, raidWeekday]);
+  }, [rosterMembers, signupByUser, raidWeekday]);
 
   const placedCharIds = useMemo(() => new Set(slots.map((s) => s.characterId)), [slots]);
 
@@ -502,7 +530,11 @@ export function RaidBuilder({
           );
         }
         if (poolFilter === "WEEKLY") {
-          return item.matchesWeeklyAvailability && item.signupStatus !== SignupStatus.UNAVAILABLE;
+          return (
+            item.matchesWeeklyAvailability &&
+            item.signupStatus !== SignupStatus.UNAVAILABLE &&
+            !item.alternateSignup
+          );
         }
         if (poolFilter === "SHADOW") {
           return item.isShadow;
@@ -924,6 +956,7 @@ export function RaidBuilder({
                             groupIndex={gIdx}
                             slotIndex={sIdx}
                             slot={slot}
+                            signup={slot ? (signupByUser.get(slot.character.user.id) ?? null) : null}
                             onRemove={handleRemoveSlot}
                             onRoleOverride={handleRoleOverride}
                           />
