@@ -21,7 +21,6 @@ import {
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { MemberDTO } from "@/app/(dashboard)/roster/roster-client";
-import { CharacterExternalLinks } from "@/components/characters/kisk-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1039,7 +1038,7 @@ export function GuildGroupsManager({
                   </div>
 
                   {/* Liste des personnages du groupe */}
-                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                  <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                     {group.slots.map((slot) => {
                       const role = slot.roleOverride ?? slot.character.primaryRole;
                       const liveMember = memberById.get(slot.character.userId);
@@ -1059,16 +1058,8 @@ export function GuildGroupsManager({
                               accentColor={slot.character.gameClass.color}
                             />
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1">
-                                <span className="truncate font-semibold text-slate-900 dark:text-white">
-                                  {slot.character.name}
-                                </span>
-                                <CharacterExternalLinks
-                                  name={slot.character.name}
-                                  region={slot.character.region}
-                                  serverName={slot.character.serverName}
-                                  compact
-                                />
+                              <div className="truncate font-semibold text-slate-900 dark:text-white">
+                                {slot.character.name}
                               </div>
                               <div className="truncate text-[10px] text-slate-500 dark:text-slate-400">
                                 {slot.character.user.displayName} ·{" "}
