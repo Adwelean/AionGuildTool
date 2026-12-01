@@ -22,7 +22,13 @@ export async function POST(request: Request) {
   const { session, errorResponse } = await requireApiSession({ minRole: "RAID_LEADER" });
   if (errorResponse || !session) return errorResponse;
 
-  const body = await request.json();
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Corps JSON invalide" }, { status: 400 });
+  }
+
   const parsed = compositionPresetSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
@@ -37,36 +43,58 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: validationError }, { status: 400 });
   }
 
-  const charIds = Array.from(new Set(slots.map((s) => s.characterId)));
-  const existingChars = await prisma.character.findMany({
-    where: { id: { in: charIds } },
-    select: { id: true },
-  });
-  if (existingChars.length !== charIds.length) {
+  try {
+    const charIds = Array.from(new Set(slots.map((s) => s.characterId)));
+    const [author, existingChars] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: session.user.id },
+        select: { id: true },
+      }),
+      prisma.character.findMany({
+        where: { id: { in: charIds } },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!author) {
+      return NextResponse.json(
+        { error: "Session expirée ou compte introuvable. Veuillez vous reconnecter." },
+        { status: 401 }
+      );
+    }
+
+    if (existingChars.length !== charIds.length) {
+      return NextResponse.json(
+        { error: "Un ou plusieurs personnages sélectionnés sont introuvables" },
+        { status: 400 }
+      );
+    }
+
+    const preset = await prisma.compositionPreset.create({
+      data: {
+        name,
+        scope,
+        groupCount,
+        groupSize,
+        createdById: author.id,
+        slots: {
+          create: slots.map((s) => ({
+            groupIndex: s.groupIndex,
+            slotIndex: s.slotIndex,
+            characterId: s.characterId,
+            roleOverride: s.roleOverride ?? null,
+          })),
+        },
+      },
+      include: PRESET_INCLUDE,
+    });
+
+    return NextResponse.json({ preset }, { status: 201 });
+  } catch (err) {
+    console.error("[POST /api/presets]", err);
     return NextResponse.json(
-      { error: "Un ou plusieurs personnages sélectionnés sont introuvables" },
-      { status: 400 }
+      { error: "Erreur serveur lors de la création du groupe" },
+      { status: 500 }
     );
   }
-
-  const preset = await prisma.compositionPreset.create({
-    data: {
-      name,
-      scope,
-      groupCount,
-      groupSize,
-      createdById: session.user.id,
-      slots: {
-        create: slots.map((s) => ({
-          groupIndex: s.groupIndex,
-          slotIndex: s.slotIndex,
-          characterId: s.characterId,
-          roleOverride: s.roleOverride ?? null,
-        })),
-      },
-    },
-    include: PRESET_INCLUDE,
-  });
-
-  return NextResponse.json({ preset }, { status: 201 });
 }

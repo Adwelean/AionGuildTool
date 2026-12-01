@@ -157,3 +157,15 @@ export function buildShugoCharacterUrl(params: {
   if (!parts) return null;
   return `https://shugo.gg/fr/character/global/${encodeURIComponent(`${parts.region}-${parts.server}`)}/${encodeURIComponent(parts.name)}`;
 }
+
+export async function readApiJson<T = Record<string, unknown>>(
+  res: Response
+): Promise<T | null> {
+  const text = await res.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
+}

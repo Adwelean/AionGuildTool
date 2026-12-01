@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import { ProfileClient } from "./profile-client";
@@ -9,7 +10,7 @@ export default async function ProfilePage() {
   const userId = session!.user.id;
 
   const [user, classes] = await Promise.all([
-    prisma.user.findUniqueOrThrow({
+    prisma.user.findUnique({
       where: { id: userId },
       include: {
         characters: {
@@ -25,6 +26,10 @@ export default async function ProfilePage() {
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
   ]);
+
+  if (!user) {
+    redirect("/login");
+  }
 
   return <ProfileClient initialUser={user} classes={classes} />;
 }

@@ -40,6 +40,7 @@ import {
   computeAverageCombatPower,
   DAYS_OF_WEEK,
   formatCombatPower,
+  readApiJson,
 } from "@/lib/utils";
 
 interface DraftSlot {
@@ -437,26 +438,32 @@ export function GuildGroupsManager({
           })),
         }),
       });
-      const json = await res.json();
-      if (!res.ok) {
-        setFeedback(json.error ?? "Impossible d'enregistrer ce groupe");
+      const json = await readApiJson<{ error?: string; preset?: CompositionPresetDTO }>(res);
+      if (!res.ok || !json?.preset) {
+        setFeedback(
+          json?.error ??
+            `Impossible d'enregistrer ce groupe (HTTP ${res.status})`
+        );
         return;
       }
 
+      const savedPreset = json.preset;
       if (editingGroupId) {
         onGroupsChange((prev) =>
-          prev.map((g) => (g.id === editingGroupId ? json.preset : g))
+          prev.map((g) => (g.id === editingGroupId ? savedPreset : g))
         );
-        setFeedback(`Groupe « ${json.preset.name} » mis à jour !`);
+        setFeedback(`Groupe « ${savedPreset.name} » mis à jour !`);
       } else {
-        onGroupsChange((prev) => [json.preset, ...prev]);
-        setFeedback(`Groupe « ${json.preset.name} » créé !`);
+        onGroupsChange((prev) => [savedPreset, ...prev]);
+        setFeedback(`Groupe « ${savedPreset.name} » créé !`);
       }
 
       setShowEditor(false);
       setEditingGroupId(null);
       setDraftSlots([]);
       setGroupName("");
+    } catch {
+      setFeedback("Erreur réseau ou réponse invalide du serveur.");
     } finally {
       setSaving(false);
     }
@@ -472,6 +479,9 @@ export function GuildGroupsManager({
         setEditingGroupId(null);
       }
       setFeedback(`Groupe « ${group.name} » supprimé.`);
+    } else {
+      const json = await readApiJson<{ error?: string }>(res);
+      setFeedback(json?.error ?? `Suppression impossible (HTTP ${res.status})`);
     }
   }
 

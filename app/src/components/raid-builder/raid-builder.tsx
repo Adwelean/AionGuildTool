@@ -38,6 +38,7 @@ import {
   COMBAT_ROLE_LABELS,
   computeAverageCombatPower,
   formatCombatPower,
+  readApiJson,
   toFrenchWeekdayIndex,
 } from "@/lib/utils";
 
@@ -369,20 +370,21 @@ export function RaidBuilder({
         })),
       }),
     });
-    const json = await res.json();
-    if (!res.ok) {
-      setSaveMessage(json.error ?? "Impossible d'enregistrer le groupe");
+    const json = await readApiJson<{ error?: string; preset?: CompositionPresetDTO }>(res);
+    if (!res.ok || !json?.preset) {
+      setSaveMessage(json?.error ?? `Impossible d'enregistrer le groupe (HTTP ${res.status})`);
       return false;
     }
 
+    const savedPreset = json.preset;
     if (input.presetId) {
       setPresets((prev) =>
-        prev.map((p) => (p.id === input.presetId ? json.preset : p))
+        prev.map((p) => (p.id === input.presetId ? savedPreset : p))
       );
-      setSaveMessage(`Groupe « ${json.preset.name} » mis à jour !`);
+      setSaveMessage(`Groupe « ${savedPreset.name} » mis à jour !`);
     } else {
-      setPresets((prev) => [json.preset, ...prev]);
-      setSaveMessage(`Groupe « ${json.preset.name} » enregistré !`);
+      setPresets((prev) => [savedPreset, ...prev]);
+      setSaveMessage(`Groupe « ${savedPreset.name} » enregistré !`);
     }
     return true;
   }
