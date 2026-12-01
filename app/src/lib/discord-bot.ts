@@ -845,4 +845,143 @@ export async function runAutoDiscordPublishTick(): Promise<{
   return { publishedIds, errors };
 }
 
+export interface DiscordCharacterSelectOption {
+  label: string;
+  value: string;
+  default: boolean;
+}
+
+export interface DiscordStringSelectActionRow {
+  type: 1;
+  components: Array<{
+    type: 3;
+    custom_id: string;
+    placeholder: string;
+    options: DiscordCharacterSelectOption[];
+  }>;
+}
+
+export interface DiscordComponentReplyPayload {
+  content: string;
+  components: DiscordStringSelectActionRow[];
+}
+
+export function buildCharacterSelectComponentRow(
+  raidId: string,
+  characters: Array<{ id: string; name: string; isMain: boolean }>,
+  selectedCharId?: string | null
+): DiscordStringSelectActionRow | null {
+  if (characters.length <= 1) return null;
+
+  return {
+    type: 1,
+    components: [
+      {
+        type: 3,
+        custom_id: `raid_char:${raidId}`,
+        placeholder: "Changer le personnage pour ce raid",
+        options: characters.slice(0, 25).map((ch) => ({
+          label: ch.isMain ? `${ch.name} (Main)` : ch.name,
+          value: ch.id,
+          default: ch.id === selectedCharId,
+        })),
+      },
+    ],
+  };
+}
+
+export function parseDiscordComponentKind(
+  customId: string
+): "signup" | "character" | null {
+  if (customId.startsWith("raid_signup:")) {
+    const [, raidId, rawStatus] = customId.split(":");
+    if (
+      raidId &&
+      (rawStatus === SignupStatus.AVAILABLE ||
+        rawStatus === SignupStatus.MAYBE ||
+        rawStatus === SignupStatus.UNAVAILABLE)
+    ) {
+      return "signup";
+    }
+    return null;
+  }
+
+  if (customId.startsWith("raid_char:")) {
+    const [, raidId] = customId.split(":");
+    return raidId ? "character" : null;
+  }
+
+  return null;
+}
+
+export async function executeDiscordComponentInteraction(params: {
+  customId: string;
+  values?: string[];
+  discordUserId: string;
+  discordUsername?: string | null;
+}): Promise<DiscordComponentReplyPayload | null> {
+  const kind = parseDiscordComponentKind(params.customId);
+  if (!kind) return null;
+
+  if (kind === "signup") {
+    const [, raidId, rawStatus] = params.customId.split(":");
+    const res = await handleDiscordUserSignup({
+      raidId,
+      discordUserId: params.discordUserId,
+      discordUsername: params.discordUsername,
+      status: rawStatus as SignupStatus,
+    });
+
+    if (!res.ok) {
+      return { content: `❌ ${res.error}`, components: [] };
+    }
+
+    const charLabel = res.chosenCharacter
+      ? ` avec **${res.chosenCharacter.name}**`
+      : "";
+    const confirmNote = res.justConfirmed
+      ? "\n🎉 **Raid confirmé !** Tous les joueurs du groupe ont accepté."
+      : "";
+    const row = buildCharacterSelectComponentRow(
+      raidId,
+      res.allCharacters,
+      res.chosenCharacter?.id
+    );
+
+    return {
+      content: `✅ Disponibilité enregistrée : **${SIGNUP_STATUS_LABELS[res.status]}**${charLabel}.${confirmNote}`,
+      components: row ? [row] : [],
+    };
+  }
+
+  const [, raidId] = params.customId.split(":");
+  const selectedCharId = params.values?.[0];
+  if (!selectedCharId) return null;
+
+  const res = await handleDiscordUserSignup({
+    raidId,
+    discordUserId: params.discordUserId,
+    discordUsername: params.discordUsername,
+    characterId: selectedCharId,
+  });
+
+  if (!res.ok) {
+    return { content: `❌ ${res.error}`, components: [] };
+  }
+
+  const charLabel = res.chosenCharacter
+    ? `**${res.chosenCharacter.name}**`
+    : "aucun";
+  const row = buildCharacterSelectComponentRow(
+    raidId,
+    res.allCharacters,
+    res.chosenCharacter?.id
+  );
+
+  return {
+    content: `✅ Personnage mis à jour : ${charLabel} (**${SIGNUP_STATUS_LABELS[res.status]}**).`,
+    components: row ? [row] : [],
+  };
+}
+
 export { SIGNUP_STATUS_LABELS };

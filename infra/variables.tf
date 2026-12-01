@@ -26,36 +26,17 @@ variable "extra_tags" {
   default     = {}
 }
 
-# --- PostgreSQL ---
+# --- Base de données externe (ex: Neon PostgreSQL) ---
 
-variable "postgres_sku_name" {
-  description = "SKU Azure PostgreSQL Flexible Server."
-  type        = string
-  default     = "B_Standard_B1ms"
-}
-
-variable "postgres_storage_mb" {
-  description = "Taille de stockage PostgreSQL en Mo."
-  type        = number
-  default     = 32768
-}
-
-variable "postgres_admin_user" {
-  description = "Login administrateur PostgreSQL."
-  type        = string
-  default     = "guildtooladmin"
-}
-
-variable "postgres_admin_password" {
-  description = "Mot de passe administrateur PostgreSQL."
+variable "database_url" {
+  description = "Chaîne de connexion PostgreSQL externe (ex: Neon direct URL avec ?sslmode=verify-full)."
   type        = string
   sensitive   = true
-}
 
-variable "postgres_db_name" {
-  description = "Nom de la base de données applicative."
-  type        = string
-  default     = "guildtool"
+  validation {
+    condition     = startswith(var.database_url, "postgresql://") || startswith(var.database_url, "postgres://")
+    error_message = "database_url doit être une URL PostgreSQL valide (postgresql://...)."
+  }
 }
 
 # --- Azure Container Registry & Container App ---
@@ -129,6 +110,44 @@ variable "discord_client_secret" {
 
 variable "initial_admin_discord_id" {
   description = "Discord User ID du chef de guilde promu automatiquement ADMIN au premier login."
+  type        = string
+  default     = ""
+}
+
+variable "discord_bot_token" {
+  description = "Token du bot Discord (optionnel, pour publier les raids depuis l'app web)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "discord_public_key" {
+  description = "Clé publique Ed25519 (hex) de l'application Discord pour POST /api/discord/interactions."
+  type        = string
+  default     = ""
+}
+
+variable "discord_cron_secret" {
+  description = "Secret Bearer optionnel pour POST /api/raids/discord-sync (distinct de auth_secret)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "discord_sync_cron_expression" {
+  description = "Expression cron UTC du job de synchronisation Discord (/api/raids/discord-sync)."
+  type        = string
+  default     = "*/30 * * * *"
+}
+
+variable "log_daily_quota_gb" {
+  description = "Quota quotidien maximum d'ingestion Log Analytics en Go (0.15 Go/jour ≈ 4.5 Go/mois dans le quota gratuit 5 Go)."
+  type        = number
+  default     = 0.15
+}
+
+variable "app_public_url" {
+  description = "URL publique HTTPS optionnelle de l'application (AUTH_URL) pour les liens dans les embeds Discord."
   type        = string
   default     = ""
 }

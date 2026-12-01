@@ -1,6 +1,5 @@
 locals {
-  database_url = "postgresql://${var.postgres_admin_user}:${urlencode(var.postgres_admin_password)}@${azurerm_postgresql_flexible_server.main.fqdn}:5432/${var.postgres_db_name}?sslmode=require"
-  app_image    = var.bootstrap_placeholder ? "mcr.microsoft.com/k8se/quickstart:latest" : "${azurerm_container_registry.main.login_server}/${var.image_name}:${var.image_tag}"
+  app_image = var.bootstrap_placeholder ? "mcr.microsoft.com/k8se/quickstart:latest" : "${azurerm_container_registry.main.login_server}/${var.image_name}:${var.image_tag}"
 }
 
 resource "azurerm_log_analytics_workspace" "main" {
@@ -9,6 +8,7 @@ resource "azurerm_log_analytics_workspace" "main" {
   resource_group_name = azurerm_resource_group.main.name
   sku                 = "PerGB2018"
   retention_in_days   = 30
+  daily_quota_gb      = var.log_daily_quota_gb
   tags                = local.common_tags
 }
 
@@ -52,7 +52,7 @@ resource "azurerm_container_app" "web" {
 
   secret {
     name  = "database-url"
-    value = local.database_url
+    value = var.database_url
   }
 
   secret {
@@ -63,6 +63,22 @@ resource "azurerm_container_app" "web" {
   secret {
     name  = "discord-client-secret"
     value = var.discord_client_secret
+  }
+
+  dynamic "secret" {
+    for_each = var.discord_bot_token != "" ? [1] : []
+    content {
+      name  = "discord-bot-token"
+      value = var.discord_bot_token
+    }
+  }
+
+  dynamic "secret" {
+    for_each = var.discord_cron_secret != "" ? [1] : []
+    content {
+      name  = "discord-cron-secret"
+      value = var.discord_cron_secret
+    }
   }
 
   ingress {
@@ -123,12 +139,42 @@ resource "azurerm_container_app" "web" {
         secret_name = "discord-client-secret"
       }
 
+      dynamic "env" {
+        for_each = var.app_public_url != "" ? [1] : []
+        content {
+          name  = "AUTH_URL"
+          value = var.app_public_url
+        }
+      }
+      dynamic "env" {
+        for_each = var.discord_bot_token != "" ? [1] : []
+        content {
+          name        = "DISCORD_BOT_TOKEN"
+          secret_name = "discord-bot-token"
+        }
+      }
+      dynamic "env" {
+        for_each = var.discord_public_key != "" ? [1] : []
+        content {
+          name  = "DISCORD_PUBLIC_KEY"
+          value = var.discord_public_key
+        }
+      }
+      dynamic "env" {
+        for_each = var.discord_cron_secret != "" ? [1] : []
+        content {
+          name        = "DISCORD_CRON_SECRET"
+          secret_name = "discord-cron-secret"
+        }
+      }
+
       dynamic "liveness_probe" {
         for_each = var.bootstrap_placeholder ? [] : [1]
         content {
-          transport = "HTTP"
-          path      = "/api/health"
-          port      = 3000
+          transport     = "HTTP"
+          path          = "/api/health"
+          port          = 3000
+          initial_delay = 15
         }
       }
 
@@ -152,6 +198,65 @@ resource "azurerm_container_app" "web" {
 
   depends_on = [
     azurerm_role_assignment.aca_acr_pull,
-    azurerm_postgresql_flexible_server_database.app,
+  ]
+}
+
+resource "azurerm_container_app_job" "discord_sync" {
+  count = !var.bootstrap_placeholder && var.discord_cron_secret != "" ? 1 : 0
+
+  name                         = "job-${local.name_prefix}-discord-sync"
+  location                     = azurerm_resource_group.main.location
+  resource_group_name          = azurerm_resource_group.main.name
+  container_app_environment_id = azurerm_container_app_environment.main.id
+  replica_timeout_in_seconds   = 120
+  replica_retry_limit          = 1
+  tags                         = local.common_tags
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.aca.id]
+  }
+
+  registry {
+    server   = azurerm_container_registry.main.login_server
+    identity = azurerm_user_assigned_identity.aca.id
+  }
+
+  secret {
+    name  = "discord-cron-secret"
+    value = var.discord_cron_secret
+  }
+
+  schedule_trigger_config {
+    cron_expression          = var.discord_sync_cron_expression
+    parallelism              = 1
+    replica_completion_count = 1
+  }
+
+  template {
+    container {
+      name   = "discord-sync"
+      image  = "${azurerm_container_registry.main.login_server}/${var.image_name}:latest"
+      cpu    = 0.25
+      memory = "0.5Gi"
+
+      command = ["node", "-e"]
+      args = [
+        "fetch(process.env.SYNC_URL, { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.DISCORD_CRON_SECRET }, signal: AbortSignal.timeout(90000) }).then(async (r) => { const t = await r.text(); console.log(r.status, t); if (!r.ok) process.exit(1); })"
+      ]
+
+      env {
+        name  = "SYNC_URL"
+        value = "https://${azurerm_container_app.web.ingress[0].fqdn}/api/raids/discord-sync"
+      }
+      env {
+        name        = "DISCORD_CRON_SECRET"
+        secret_name = "discord-cron-secret"
+      }
+    }
+  }
+
+  depends_on = [
+    azurerm_role_assignment.aca_acr_pull,
   ]
 }

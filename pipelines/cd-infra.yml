@@ -6,6 +6,8 @@ trigger:
     include:
       - infra/**
 
+pr: none
+
 parameters:
   - name: environment
     displayName: 'Target Environment'
@@ -14,18 +16,33 @@ parameters:
     values:
       - dev
       - prod
+  - name: bootstrapPlaceholder
+    displayName: 'Override bootstrap_placeholder (utiliser "true" au tout 1er deploy avant le 1er push ACR)'
+    type: string
+    default: 'from_tfvars'
+    values:
+      - from_tfvars
+      - 'true'
+      - 'false'
 
 pool:
   vmImage: 'ubuntu-latest'
 
 # Variables attendues (Variable Group: guildtool-infra-<env>) :
+# Requis :
 # - AZURE_SERVICE_CONNECTION
 # - TF_BACKEND_RG
 # - TF_BACKEND_SA
-# - POSTGRES_ADMIN_PASSWORD (secret)
+# - DATABASE_URL (secret, URL directe Neon/PostgreSQL avec sslmode)
 # - AUTH_SECRET (secret)
 # - DISCORD_CLIENT_ID
 # - DISCORD_CLIENT_SECRET (secret)
+# Optionnels :
+# - INITIAL_ADMIN_DISCORD_ID
+# - DISCORD_BOT_TOKEN (secret)
+# - DISCORD_PUBLIC_KEY
+# - DISCORD_CRON_SECRET (secret)
+# - APP_PUBLIC_URL
 variables:
   - group: 'guildtool-infra-${{ parameters.environment }}'
 
@@ -41,12 +58,13 @@ stages:
               environment: '${{ parameters.environment }}'
               backendResourceGroup: '$(TF_BACKEND_RG)'
               backendStorageAccount: '$(TF_BACKEND_SA)'
+              bootstrapPlaceholder: '${{ parameters.bootstrapPlaceholder }}'
               command: 'plan'
 
   - stage: Apply
     displayName: 'Terraform Apply (${{ parameters.environment }})'
     dependsOn: Plan
-    condition: succeeded()
+    condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
     jobs:
       - deployment: TerraformApply
         environment: 'guildtool-${{ parameters.environment }}'
@@ -61,4 +79,5 @@ stages:
                     environment: '${{ parameters.environment }}'
                     backendResourceGroup: '$(TF_BACKEND_RG)'
                     backendStorageAccount: '$(TF_BACKEND_SA)'
+                    bootstrapPlaceholder: '${{ parameters.bootstrapPlaceholder }}'
                     command: 'apply'

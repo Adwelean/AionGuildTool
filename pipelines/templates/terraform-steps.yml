@@ -13,6 +13,9 @@ parameters:
   - name: backendContainerName
     type: string
     default: 'tfstate'
+  - name: bootstrapPlaceholder
+    type: string
+    default: 'from_tfvars'
   - name: command
     type: string # plan | apply
 
@@ -26,14 +29,43 @@ steps:
     displayName: 'Terraform init & ${{ parameters.command }} (${{ parameters.environment }})'
     inputs:
       azureSubscription: '${{ parameters.azureServiceConnection }}'
+      addSpnToEnvironment: true
       scriptType: 'bash'
       scriptLocation: 'inlineScript'
       workingDirectory: '${{ parameters.workingDirectory }}'
       inlineScript: |
         set -euo pipefail
 
+        terraform version
+
         export ARM_USE_AZUREAD=true
         export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+
+        # Compatibilité Workload Identity Federation (OIDC) et Service Principal classique
+        if [ -n "${servicePrincipalId:-}" ] && [ -n "${tenantId:-}" ]; then
+          export ARM_CLIENT_ID="$servicePrincipalId"
+          export ARM_TENANT_ID="$tenantId"
+          if [ -n "${idToken:-}" ]; then
+            export ARM_USE_OIDC=true
+            export ARM_OIDC_TOKEN="$idToken"
+          elif [ -n "${servicePrincipalKey:-}" ]; then
+            export ARM_CLIENT_SECRET="$servicePrincipalKey"
+          fi
+        fi
+
+        # Protège contre les variables optionnelles non définies dans le Variable Group ("$(VAR)")
+        sanitize_azdo_var() {
+          case "${1:-}" in
+            ""|\$\(*\)) printf '' ;;
+            *) printf '%s' "$1" ;;
+          esac
+        }
+
+        export TF_VAR_initial_admin_discord_id="$(sanitize_azdo_var "${AZDO_INITIAL_ADMIN_DISCORD_ID:-}")"
+        export TF_VAR_discord_bot_token="$(sanitize_azdo_var "${AZDO_DISCORD_BOT_TOKEN:-}")"
+        export TF_VAR_discord_public_key="$(sanitize_azdo_var "${AZDO_DISCORD_PUBLIC_KEY:-}")"
+        export TF_VAR_discord_cron_secret="$(sanitize_azdo_var "${AZDO_DISCORD_CRON_SECRET:-}")"
+        export TF_VAR_app_public_url="$(sanitize_azdo_var "${AZDO_APP_PUBLIC_URL:-}")"
 
         terraform init \
           -backend-config="resource_group_name=${{ parameters.backendResourceGroup }}" \
@@ -43,16 +75,28 @@ steps:
 
         terraform validate
 
+        EXTRA_VAR_ARGS=()
+        if [ "${{ parameters.bootstrapPlaceholder }}" = "true" ] || [ "${{ parameters.bootstrapPlaceholder }}" = "false" ]; then
+          EXTRA_VAR_ARGS+=(-var="bootstrap_placeholder=${{ parameters.bootstrapPlaceholder }}")
+        fi
+
         if [ "${{ parameters.command }}" = "plan" ]; then
           terraform plan \
             -var-file="environments/${{ parameters.environment }}.tfvars" \
+            "${EXTRA_VAR_ARGS[@]}" \
             -out="tfplan-${{ parameters.environment }}"
         elif [ "${{ parameters.command }}" = "apply" ]; then
           terraform apply -auto-approve \
-            -var-file="environments/${{ parameters.environment }}.tfvars"
+            -var-file="environments/${{ parameters.environment }}.tfvars" \
+            "${EXTRA_VAR_ARGS[@]}"
         fi
     env:
-      TF_VAR_postgres_admin_password: $(POSTGRES_ADMIN_PASSWORD)
+      TF_VAR_database_url: $(DATABASE_URL)
       TF_VAR_auth_secret: $(AUTH_SECRET)
       TF_VAR_discord_client_id: $(DISCORD_CLIENT_ID)
       TF_VAR_discord_client_secret: $(DISCORD_CLIENT_SECRET)
+      AZDO_INITIAL_ADMIN_DISCORD_ID: $(INITIAL_ADMIN_DISCORD_ID)
+      AZDO_DISCORD_BOT_TOKEN: $(DISCORD_BOT_TOKEN)
+      AZDO_DISCORD_PUBLIC_KEY: $(DISCORD_PUBLIC_KEY)
+      AZDO_DISCORD_CRON_SECRET: $(DISCORD_CRON_SECRET)
+      AZDO_APP_PUBLIC_URL: $(APP_PUBLIC_URL)

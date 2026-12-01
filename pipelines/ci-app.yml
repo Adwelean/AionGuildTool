@@ -17,11 +17,15 @@ pr:
 pool:
   vmImage: 'ubuntu-latest'
 
+# Variable Group requis : 'ci-app' (Library -> Variable groups)
+# - AZURE_SERVICE_CONNECTION (nom de la Service Connection Azure OIDC, ex: azuredevops)
+# - ACR_NAME                 (nom court de l'ACR, ex: acrguildtooldevxxxxx)
+# - ACR_LOGIN_SERVER         (ex: acrguildtooldevxxxxx.azurecr.io)
+# - ACR_REPOSITORY           (ex: guildtool-web)
 variables:
-  # À définir dans Azure DevOps (Library / Pipeline Variables) :
-  # - ACR_SERVICE_CONNECTION
-  # - ACR_REPOSITORY (ex: guildtool-web)
-  imageTag: '$(Build.BuildId)'
+  - group: 'ci-app'
+  - name: imageTag
+    value: '$(Build.BuildId)'
 
 stages:
   - stage: Validate
@@ -41,7 +45,8 @@ stages:
               npm run lint
               npm run typecheck
               npm run build
-            displayName: 'Install, lint, typecheck and build Next.js'
+              npm audit --omit=dev --audit-level=high
+            displayName: 'Install, lint, typecheck, build and audit Next.js'
             env:
               DATABASE_URL: 'postgresql://build:build@localhost:5432/build?schema=public'
               AUTH_SECRET: 'ci-build-placeholder-secret'
@@ -53,14 +58,16 @@ stages:
     jobs:
       - job: DockerBuildPush
         steps:
-          - task: Docker@2
+          - task: AzureCLI@2
             displayName: 'Build and push image to ACR'
             inputs:
-              containerRegistry: '$(ACR_SERVICE_CONNECTION)'
-              repository: '$(ACR_REPOSITORY)'
-              command: 'buildAndPush'
-              Dockerfile: 'app/Dockerfile'
-              buildContext: 'app'
-              tags: |
-                $(imageTag)
-                latest
+              azureSubscription: '$(AZURE_SERVICE_CONNECTION)'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              inlineScript: |
+                set -euo pipefail
+                az acr login --name "$(ACR_NAME)"
+                IMAGE="$(ACR_LOGIN_SERVER)/$(ACR_REPOSITORY)"
+                docker build -t "${IMAGE}:$(imageTag)" -t "${IMAGE}:latest" app
+                docker push "${IMAGE}:$(imageTag)"
+                docker push "${IMAGE}:latest"

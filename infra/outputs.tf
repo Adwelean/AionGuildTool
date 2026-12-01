@@ -13,11 +13,6 @@ output "acr_login_server" {
   value       = azurerm_container_registry.main.login_server
 }
 
-output "postgres_fqdn" {
-  description = "FQDN du serveur PostgreSQL Flexible."
-  value       = azurerm_postgresql_flexible_server.main.fqdn
-}
-
 output "container_app_name" {
   description = "Nom de l'Azure Container App."
   value       = azurerm_container_app.web.name

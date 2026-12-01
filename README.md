@@ -119,7 +119,7 @@
 | **Backend & Auth** | Route Handlers Next.js, Auth.js (`next-auth` v5 beta, Discord OAuth2 + Dev Credentials), Zod v4 |
 | **Base de données** | PostgreSQL 16, Prisma 7 (`prisma-client` + `@prisma/adapter-pg` + `pg`) |
 | **Bot Discord** | `discord.js` v14 (Gateway interactions + scheduler récurrence/auto-publication) |
-| **Infra & CI/CD** | Docker multi-stage (Node 26 Alpine), GitHub Actions, Dependabot, Terraform Azure & Azure DevOps |
+| **Infra & CI/CD** | Docker multi-stage (Node 26 Alpine), GitHub Actions, Dependabot, Terraform Azure (Container Apps + Neon PostgreSQL) & Azure DevOps |
 
 ---
 
@@ -182,11 +182,13 @@ docker compose up --build
 2. Dans **OAuth2 → Redirects**, ajouter :
    - Local : `http://localhost:3000/api/auth/callback/discord`
    - Prod Azure : `https://<fqdn-container-app>/api/auth/callback/discord`
-3. Renseigner dans `app/.env` :
+3. Dans **General Information → Interactions Endpoint URL** *(recommandé en prod serverless, sans processus bot permanent)*, renseigner `https://<fqdn-container-app>/api/discord/interactions` et récupérer **Public Key** (`DISCORD_PUBLIC_KEY`).
+4. Renseigner dans `app/.env` :
    - `AUTH_DISCORD_ID` et `AUTH_DISCORD_SECRET` pour la connexion OAuth2.
    - `INITIAL_ADMIN_DISCORD_ID` pour promouvoir automatiquement le chef de guilde `ADMIN` au premier login.
    - `DISCORD_BOT_TOKEN` pour la publication interactive et le processus `npm run bot`.
-   - `DISCORD_CRON_SECRET` *(optionnel)* pour déclencher `POST /api/raids/discord-sync` par cron HTTP externe (secret distinct d'`AUTH_SECRET`, vérifié en temps constant).
+   - `DISCORD_PUBLIC_KEY` *(optionnel)* pour recevoir les clics Discord en HTTP (`POST /api/discord/interactions`, signature Ed25519) sans lancer `npm run bot` en continu.
+   - `DISCORD_CRON_SECRET` *(optionnel)* pour déclencher `POST /api/raids/discord-sync` par cron HTTP (ex. job planifié Azure Container Apps dans `infra/`).
 
 ---
 
@@ -208,8 +210,9 @@ npm audit --omit=dev --audit-level=high
 
 ### Déploiement Azure (Terraform + Azure DevOps)
 
-1. Créer un Storage Account Azure dédié au state Terraform (conteneur `tfstate`).
-2. Copier `infra/environments/dev.tfvars.example` vers `infra/environments/dev.tfvars` (non versionné) ou configurer les Variable Groups Azure DevOps :
-   - `guildtool-infra-dev` / `guildtool-infra-prod` (`AZURE_SERVICE_CONNECTION`, `TF_BACKEND_RG`, `TF_BACKEND_SA`, `POSTGRES_ADMIN_PASSWORD`, `AUTH_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`).
+1. Créer un Storage Account Azure dédié au state Terraform (conteneur `tfstate`) et accorder le rôle **Storage Blob Data Contributor** au Service Principal / Identité OIDC utilisé par Azure DevOps.
+2. Les fichiers non sensibles par environnement sont versionnés dans `infra/environments/` (`dev.tfvars`, `prod.tfvars`). Renseigner uniquement les secrets et identifiants dans les **Variable Groups** Azure DevOps (injectés via `TF_VAR_*`, support OIDC natif) :
+   - `ci-app` (`AZURE_SERVICE_CONNECTION`, `ACR_NAME`, `ACR_LOGIN_SERVER`, `ACR_REPOSITORY`).
+   - `guildtool-infra-dev` / `guildtool-infra-prod` (`AZURE_SERVICE_CONNECTION`, `TF_BACKEND_RG`, `TF_BACKEND_SA`, `DATABASE_URL` *(URL directe PostgreSQL/Neon)*, `AUTH_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, et optionnellement `INITIAL_ADMIN_DISCORD_ID`, `DISCORD_BOT_TOKEN`, `DISCORD_PUBLIC_KEY`, `DISCORD_CRON_SECRET`, `APP_PUBLIC_URL`).
    - `guildtool-deploy-dev` / `guildtool-deploy-prod` (`AZURE_SERVICE_CONNECTION`, `AZURE_RESOURCE_GROUP`, `ACA_NAME`, `ACR_LOGIN_SERVER`, `ACR_REPOSITORY`).
-3. Pour le tout premier provisioning, laisser `bootstrap_placeholder = true` dans les `tfvars` afin que l'Azure Container App démarre avec une image publique le temps que `pipelines/ci-app.yml` pousse la première image dans ACR, puis lancer `pipelines/cd-deploy.yml`.
+3. Pour le tout premier provisioning d'un environnement (`dev` ou `prod` avant le 1er push ACR), lancez `cd-infra` en choisissant le paramètre `bootstrapPlaceholder = true` *(sans modifier le repo)*. Après le premier push de `ci-app` dans ACR, relancez simplement `cd-infra` avec `from_tfvars` (`false` par défaut, bascule le port ingress `80 → 3000` et active `/api/health`), puis `pipelines/cd-deploy.yml`.
