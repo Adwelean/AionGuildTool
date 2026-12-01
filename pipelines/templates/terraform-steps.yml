@@ -63,6 +63,7 @@ steps:
 
         export TF_VAR_initial_admin_discord_id="$(sanitize_azdo_var "${AZDO_INITIAL_ADMIN_DISCORD_ID:-}")"
         export TF_VAR_discord_bot_token="$(sanitize_azdo_var "${AZDO_DISCORD_BOT_TOKEN:-}")"
+        export TF_VAR_discord_public_key="$(sanitize_azdo_var "${AZDO_DISCORD_PUBLIC_KEY:-}")"
         export TF_VAR_discord_cron_secret="$(sanitize_azdo_var "${AZDO_DISCORD_CRON_SECRET:-}")"
         export TF_VAR_app_public_url="$(sanitize_azdo_var "${AZDO_APP_PUBLIC_URL:-}")"
 
@@ -96,5 +97,6 @@ steps:
       TF_VAR_discord_client_secret: $(DISCORD_CLIENT_SECRET)
       AZDO_INITIAL_ADMIN_DISCORD_ID: $(INITIAL_ADMIN_DISCORD_ID)
       AZDO_DISCORD_BOT_TOKEN: $(DISCORD_BOT_TOKEN)
+      AZDO_DISCORD_PUBLIC_KEY: $(DISCORD_PUBLIC_KEY)
       AZDO_DISCORD_CRON_SECRET: $(DISCORD_CRON_SECRET)
       AZDO_APP_PUBLIC_URL: $(APP_PUBLIC_URL)
