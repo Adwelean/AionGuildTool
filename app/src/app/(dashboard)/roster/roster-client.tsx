@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Check,
   Ghost,
+  Layers,
   Link2,
   Pencil,
   Plus,
@@ -12,16 +13,19 @@ import {
   Search,
   Trash2,
   UserPlus,
+  Users,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ArmoryLookup } from "@/components/characters/armory-lookup";
 import { CharacterExternalLinks } from "@/components/characters/kisk-link";
+import { GuildGroupsManager } from "@/components/roster/guild-groups-manager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/input";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { ARMORY_REGIONS } from "@/lib/armory";
+import type { CompositionPresetDTO } from "@/lib/presets";
 import {
   cn,
   COMBAT_ROLE_COLORS,
@@ -63,7 +67,7 @@ interface AvailabilityDTO {
   endTime: string;
 }
 
-interface MemberDTO {
+export interface MemberDTO {
   id: string;
   discordId: string | null;
   discordUsername: string | null;
@@ -79,21 +83,27 @@ interface MemberDTO {
 
 interface RosterClientProps {
   initialMembers: MemberDTO[];
+  initialGroups: CompositionPresetDTO[];
   classes: GameClassDTO[];
   currentUserRole: UserRole;
   currentUserId: string;
+  initialTab?: "MEMBERS" | "GROUPS";
 }
 
 export function RosterClient({
   initialMembers,
+  initialGroups,
   classes,
   currentUserRole,
   currentUserId,
+  initialTab = "MEMBERS",
 }: RosterClientProps) {
   const isOfficer = currentUserRole === UserRole.ADMIN || currentUserRole === UserRole.RAID_LEADER;
   const isAdmin = currentUserRole === UserRole.ADMIN;
 
+  const [activeTab, setActiveTab] = useState<"MEMBERS" | "GROUPS">(initialTab);
   const [members, setMembers] = useState<MemberDTO[]>(initialMembers);
+  const [groups, setGroups] = useState<CompositionPresetDTO[]>(initialGroups);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"" | CombatRole>("");
   const [typeFilter, setTypeFilter] = useState<"ALL" | "DISCORD" | "SHADOW">("ALL");
@@ -562,13 +572,53 @@ export function RosterClient({
           </p>
         </div>
 
-        {isOfficer && (
+        {isOfficer && activeTab === "MEMBERS" && (
           <Button onClick={() => setShowShadowForm((v) => !v)}>
             <UserPlus className="h-4 w-4" />
             Ajouter un joueur (Shadow)
           </Button>
         )}
       </div>
+
+      {/* Onglets Membres / Groupes */}
+      <div className="inline-flex rounded-xl border border-slate-200 bg-white/90 p-1 backdrop-blur-md dark:border-white/10 dark:bg-slate-900/85">
+        <button
+          type="button"
+          onClick={() => setActiveTab("MEMBERS")}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition",
+            activeTab === "MEMBERS"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+          )}
+        >
+          <Users className="h-3.5 w-3.5" />
+          Membres &amp; Personnages ({members.filter((m) => m.role !== UserRole.PENDING).length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("GROUPS")}
+          className={cn(
+            "inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition",
+            activeTab === "GROUPS"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+          )}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          Groupes fixes &amp; Planning ({groups.length})
+        </button>
+      </div>
+
+      {activeTab === "GROUPS" ? (
+        <GuildGroupsManager
+          groups={groups}
+          members={members.filter((m) => m.role !== UserRole.PENDING)}
+          isOfficer={isOfficer}
+          onGroupsChange={setGroups}
+        />
+      ) : (
+        <>
 
       {feedback && (
         <div className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-4 py-2.5 text-sm text-indigo-800 dark:text-indigo-200">
@@ -1009,6 +1059,55 @@ export function RosterClient({
                       );
                     })}
                   </div>
+                  {DAYS_OF_WEEK.some((_, idx) => availDays[idx]?.enabled) && (
+                    <div className="grid gap-1.5 sm:grid-cols-2">
+                      {DAYS_OF_WEEK.map((dayLabel, dayIdx) => {
+                        const dayState = availDays[dayIdx];
+                        if (!dayState?.enabled) return null;
+                        return (
+                          <div
+                            key={dayLabel}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs dark:border-slate-800 dark:bg-slate-900"
+                          >
+                            <span className="font-medium text-slate-700 dark:text-slate-200">
+                              {dayLabel.slice(0, 3)}.
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <Input
+                                type="time"
+                                value={dayState.startTime}
+                                onChange={(e) =>
+                                  setAvailDays((prev) => ({
+                                    ...prev,
+                                    [dayIdx]: {
+                                      ...prev[dayIdx],
+                                      startTime: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="h-7 w-24 px-1.5 text-[11px]"
+                              />
+                              <span className="text-slate-400">–</span>
+                              <Input
+                                type="time"
+                                value={dayState.endTime}
+                                onChange={(e) =>
+                                  setAvailDays((prev) => ({
+                                    ...prev,
+                                    [dayIdx]: {
+                                      ...prev[dayIdx],
+                                      endTime: e.target.value,
+                                    },
+                                  }))
+                                }
+                                className="h-7 w-24 px-1.5 text-[11px]"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="flex gap-1.5">
                     <Button
                       type="button"
@@ -1404,6 +1503,8 @@ export function RosterClient({
           </Card>
         ))}
       </div>
+        </>
+      )}
     </div>
   );
 }

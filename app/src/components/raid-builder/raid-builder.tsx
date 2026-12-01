@@ -329,6 +329,7 @@ export function RaidBuilder({
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
 
   async function handleSavePreset(input: {
+    presetId?: string;
     name: string;
     scope: PresetScope;
     groupIndex: number;
@@ -343,14 +344,17 @@ export function RaidBuilder({
     if (chosenSlots.length === 0) {
       setSaveMessage(
         isRaidScope
-          ? "Placez au moins un joueur avant d'enregistrer un preset."
+          ? "Placez au moins un joueur avant d'enregistrer un groupe."
           : `L'escouade ${input.groupIndex + 1} est vide.`
       );
       return false;
     }
 
-    const res = await fetch("/api/presets", {
-      method: "POST",
+    const url = input.presetId ? `/api/presets/${input.presetId}` : "/api/presets";
+    const method = input.presetId ? "PATCH" : "POST";
+
+    const res = await fetch(url, {
+      method,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: input.name,
@@ -367,12 +371,19 @@ export function RaidBuilder({
     });
     const json = await res.json();
     if (!res.ok) {
-      setSaveMessage(json.error ?? "Impossible d'enregistrer le preset");
+      setSaveMessage(json.error ?? "Impossible d'enregistrer le groupe");
       return false;
     }
 
-    setPresets((prev) => [json.preset, ...prev]);
-    setSaveMessage(`Preset « ${json.preset.name} » enregistré !`);
+    if (input.presetId) {
+      setPresets((prev) =>
+        prev.map((p) => (p.id === input.presetId ? json.preset : p))
+      );
+      setSaveMessage(`Groupe « ${json.preset.name} » mis à jour !`);
+    } else {
+      setPresets((prev) => [json.preset, ...prev]);
+      setSaveMessage(`Groupe « ${json.preset.name} » enregistré !`);
+    }
     return true;
   }
 
@@ -392,8 +403,8 @@ export function RaidBuilder({
       setSlots(nextSlots);
       setSaveMessage(
         skipped > 0
-          ? `Preset « ${preset.name} » appliqué (${skipped} place(s) hors format ignorée(s)). Pensez à enregistrer !`
-          : `Preset « ${preset.name} » appliqué ! Pensez à enregistrer la compo.`
+          ? `Groupe « ${preset.name} » chargé (${skipped} place(s) hors format ignorée(s)). Pensez à enregistrer !`
+          : `Groupe « ${preset.name} » chargé ! Pensez à enregistrer la compo.`
       );
       return;
     }
@@ -420,8 +431,8 @@ export function RaidBuilder({
 
     setSaveMessage(
       skipped > 0
-        ? `Preset « ${preset.name} » appliqué sur Escouade ${targetGroup + 1} (${skipped} joueur(s) hors taille de groupe).`
-        : `Preset « ${preset.name} » appliqué sur Escouade ${targetGroup + 1} ! Pensez à enregistrer.`
+        ? `Groupe « ${preset.name} » chargé sur Escouade ${targetGroup + 1} (${skipped} joueur(s) hors taille de groupe).`
+        : `Groupe « ${preset.name} » chargé sur Escouade ${targetGroup + 1} ! Pensez à enregistrer.`
     );
   }
 

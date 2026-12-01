@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireApiSession } from "@/lib/permissions";
-import { PRESET_INCLUDE } from "@/lib/presets";
+import { PRESET_INCLUDE, validatePresetSlots } from "@/lib/presets";
 import { compositionPresetSchema, formatZodError } from "@/lib/validators/schemas";
 
 export const dynamic = "force-dynamic";
@@ -26,31 +26,27 @@ export async function POST(request: Request) {
   const parsed = compositionPresetSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Données de preset invalides", details: formatZodError(parsed.error) },
+      { error: "Données de groupe invalides", details: formatZodError(parsed.error) },
       { status: 400 }
     );
   }
 
   const { name, scope, groupCount, groupSize, slots } = parsed.data;
-  const seenChars = new Set<string>();
-  const seenPositions = new Set<string>();
+  const validationError = validatePresetSlots({ slots, groupCount, groupSize });
+  if (validationError) {
+    return NextResponse.json({ error: validationError }, { status: 400 });
+  }
 
-  for (const s of slots) {
-    if (s.groupIndex >= groupCount || s.slotIndex >= groupSize) {
-      return NextResponse.json(
-        { error: "Position hors limites dans le preset" },
-        { status: 400 }
-      );
-    }
-    const pos = `${s.groupIndex}:${s.slotIndex}`;
-    if (seenChars.has(s.characterId) || seenPositions.has(pos)) {
-      return NextResponse.json(
-        { error: "Doublon de personnage ou de place dans le preset" },
-        { status: 400 }
-      );
-    }
-    seenChars.add(s.characterId);
-    seenPositions.add(pos);
+  const charIds = Array.from(new Set(slots.map((s) => s.characterId)));
+  const existingChars = await prisma.character.findMany({
+    where: { id: { in: charIds } },
+    select: { id: true },
+  });
+  if (existingChars.length !== charIds.length) {
+    return NextResponse.json(
+      { error: "Un ou plusieurs personnages sélectionnés sont introuvables" },
+      { status: 400 }
+    );
   }
 
   const preset = await prisma.compositionPreset.create({

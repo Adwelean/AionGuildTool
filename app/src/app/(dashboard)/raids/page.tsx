@@ -2,6 +2,7 @@ import { RaidStatus } from "@/generated/prisma/enums";
 import { getSession } from "@/lib/session";
 import { prisma } from "@/lib/db";
 import { canManageRaids } from "@/lib/permissions";
+import { PRESET_INCLUDE } from "@/lib/presets";
 import { ensureUpcomingRecurringRaids } from "@/lib/raid-recurrence";
 import { RaidsClient } from "./raids-client";
 
@@ -11,13 +12,16 @@ function getCurrentEpochMs(): number {
   return Date.now();
 }
 
-export default async function RaidsPage() {
+export default async function RaidsPage(context: {
+  searchParams?: Promise<{ groupId?: string; scheduledAt?: string }>;
+}) {
   const session = await getSession();
   const isOfficer = canManageRaids(session!.user.role);
+  const resolvedSearchParams = context.searchParams ? await context.searchParams : {};
 
   await ensureUpcomingRecurringRaids();
 
-  const [raids, templates] = await Promise.all([
+  const [raids, templates, groups] = await Promise.all([
     prisma.raid.findMany({
       where: isOfficer
         ? {}
@@ -45,6 +49,12 @@ export default async function RaidsPage() {
     prisma.raidTemplate.findMany({
       orderBy: [{ groupCount: "asc" }, { groupSize: "asc" }, { name: "asc" }],
     }),
+    isOfficer
+      ? prisma.compositionPreset.findMany({
+          orderBy: [{ scope: "asc" }, { updatedAt: "desc" }, { name: "asc" }],
+          include: PRESET_INCLUDE,
+        })
+      : Promise.resolve([]),
   ]);
 
   return (
@@ -56,6 +66,9 @@ export default async function RaidsPage() {
         discordConfirmedAt: r.discordConfirmedAt?.toISOString() ?? null,
       }))}
       templates={templates}
+      groups={groups}
+      initialPreselectGroupId={resolvedSearchParams.groupId ?? null}
+      initialScheduledAt={resolvedSearchParams.scheduledAt ?? null}
       isOfficer={isOfficer}
       currentUserId={session!.user.id}
       initialNowMs={getCurrentEpochMs()}

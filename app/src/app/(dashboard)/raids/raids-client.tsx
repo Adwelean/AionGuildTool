@@ -1,6 +1,11 @@
 "use client";
 
-import { RaidRecurrence, RaidStatus, SignupStatus } from "@/generated/prisma/enums";
+import {
+  PresetScope,
+  RaidRecurrence,
+  RaidStatus,
+  SignupStatus,
+} from "@/generated/prisma/enums";
 import {
   Archive,
   Bot,
@@ -8,6 +13,7 @@ import {
   CopyPlus,
   Gauge,
   History,
+  Layers,
   Plus,
   Repeat,
   Search,
@@ -21,14 +27,18 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { computeGroupWeeklyPlan } from "@/lib/group-planning";
+import type { CompositionPresetDTO } from "@/lib/presets";
 import {
   cn,
   computeAverageCombatPower,
+  DAYS_OF_WEEK,
   formatCombatPower,
   formatRaidDate,
   RAID_RECURRENCE_LABELS,
   RAID_STATUS_LABELS,
   SIGNUP_STATUS_LABELS,
+  toFrenchWeekdayIndex,
 } from "@/lib/utils";
 
 interface RaidSummaryDTO {
@@ -72,6 +82,9 @@ interface TemplateDTO {
 interface RaidsClientProps {
   initialRaids: RaidSummaryDTO[];
   templates: TemplateDTO[];
+  groups: CompositionPresetDTO[];
+  initialPreselectGroupId?: string | null;
+  initialScheduledAt?: string | null;
   isOfficer: boolean;
   currentUserId: string;
   initialNowMs: number;
@@ -88,36 +101,69 @@ function getDefaultDateTimeLocal(): string {
 export function RaidsClient({
   initialRaids,
   templates,
+  groups,
+  initialPreselectGroupId = null,
+  initialScheduledAt = null,
   isOfficer,
   currentUserId,
   initialNowMs,
 }: RaidsClientProps) {
   const router = useRouter();
+  const preselectedGroup = useMemo(
+    () => (initialPreselectGroupId ? groups.find((g) => g.id === initialPreselectGroupId) ?? null : null),
+    [groups, initialPreselectGroupId]
+  );
+
   const [raids, setRaids] = useState<RaidSummaryDTO[]>(initialRaids);
   const [activeTab, setActiveTab] = useState<"UPCOMING" | "HISTORY">("UPCOMING");
   const [historySearch, setHistorySearch] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(Boolean(isOfficer && preselectedGroup));
 
-  const defaultTemplate = templates[0];
+  const validInitialScheduledAt =
+    initialScheduledAt && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(initialScheduledAt)
+      ? initialScheduledAt
+      : getDefaultDateTimeLocal();
+
+  const matchingPreselectTemplate = preselectedGroup
+    ? templates.find(
+        (t) =>
+          t.groupCount === (preselectedGroup.scope === PresetScope.RAID ? preselectedGroup.groupCount : 1) &&
+          t.groupSize === preselectedGroup.groupSize
+      )
+    : undefined;
+  const defaultTemplate = matchingPreselectTemplate ?? templates[0];
+
   const [form, setForm] = useState({
-    templateId: defaultTemplate?.id ?? "",
-    title: "",
+    templateId: preselectedGroup ? (matchingPreselectTemplate?.id ?? "") : (defaultTemplate?.id ?? ""),
+    title: preselectedGroup ? `Sortie ${preselectedGroup.name}` : "",
     instanceName: "",
     description: "",
-    scheduledAt: getDefaultDateTimeLocal(),
+    scheduledAt: validInitialScheduledAt,
     durationMinutes: 120,
-    groupCount: defaultTemplate?.groupCount ?? 2,
-    groupSize: defaultTemplate?.groupSize ?? 5,
-    targetTanks: defaultTemplate?.targetTanks ?? 2,
-    targetHeals: defaultTemplate?.targetHeals ?? 2,
-    targetDps: defaultTemplate?.targetDps ?? 5,
-    targetSupport: defaultTemplate?.targetSupport ?? 1,
+    groupCount: preselectedGroup
+      ? preselectedGroup.scope === PresetScope.RAID
+        ? preselectedGroup.groupCount
+        : 1
+      : (defaultTemplate?.groupCount ?? 2),
+    groupSize: preselectedGroup ? preselectedGroup.groupSize : (defaultTemplate?.groupSize ?? 5),
+    targetTanks: defaultTemplate?.targetTanks ?? 1,
+    targetHeals: defaultTemplate?.targetHeals ?? 1,
+    targetDps: defaultTemplate?.targetDps ?? 3,
+    targetSupport: defaultTemplate?.targetSupport ?? 0,
     status: RaidStatus.OPEN as RaidStatus,
     recurrence: RaidRecurrence.NONE as RaidRecurrence,
     copyCompositionOnRepeat: true,
     discordAutoPublishHours: "",
     sourceRaidId: "",
   });
+  const [sourcePresetId, setSourcePresetId] = useState<string>(
+    preselectedGroup?.scope === PresetScope.RAID ? preselectedGroup.id : ""
+  );
+  const [squadGroupAssignments, setSquadGroupAssignments] = useState<Record<number, string>>(
+    preselectedGroup && preselectedGroup.scope !== PresetScope.RAID
+      ? { 0: preselectedGroup.id }
+      : {}
+  );
   const [creating, setCreating] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -198,6 +244,8 @@ export function RaidsClient({
           : "",
       sourceRaidId: source.id,
     });
+    setSourcePresetId("");
+    setSquadGroupAssignments({});
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -230,10 +278,30 @@ export function RaidsClient({
     }
   }
 
+  const squadGroups = useMemo(
+    () => groups.filter((g) => g.scope === PresetScope.SQUAD || g.groupCount === 1),
+    [groups]
+  );
+  const multiSquadPresets = useMemo(
+    () => groups.filter((g) => g.scope === PresetScope.RAID && g.groupCount > 1),
+    [groups]
+  );
+
+  const scheduledDayIndex = useMemo(() => {
+    const parsed = new Date(form.scheduledAt);
+    if (Number.isNaN(parsed.getTime())) return null;
+    return toFrenchWeekdayIndex(parsed);
+  }, [form.scheduledAt]);
+
   async function handleCreateRaid(e: React.FormEvent) {
     e.preventDefault();
     setCreating(true);
     setError(null);
+
+    const assignments = Object.entries(squadGroupAssignments)
+      .map(([idx, presetId]) => ({ groupIndex: Number(idx), presetId }))
+      .filter((a) => a.presetId && a.groupIndex >= 0 && a.groupIndex < Number(form.groupCount));
+
     try {
       const res = await fetch("/api/raids", {
         method: "POST",
@@ -257,7 +325,13 @@ export function RaidsClient({
             form.discordAutoPublishHours !== ""
               ? Number(form.discordAutoPublishHours)
               : null,
-          ...(form.sourceRaidId ? { sourceRaidId: form.sourceRaidId } : {}),
+          ...(form.sourceRaidId
+            ? { sourceRaidId: form.sourceRaidId }
+            : sourcePresetId
+              ? { sourcePresetId }
+              : assignments.length > 0
+                ? { groupAssignments: assignments }
+                : {}),
         }),
       });
       const json = await res.json();
@@ -552,7 +626,7 @@ export function RaidsClient({
                 )}
               </div>
 
-              {form.sourceRaidId && (
+              {form.sourceRaidId ? (
                 <div className="flex items-center justify-between rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-3 py-2 text-xs text-indigo-900 dark:text-indigo-200">
                   <span>
                     Replanification depuis l&apos;historique : les escouades actuelles seront
@@ -565,6 +639,123 @@ export function RaidsClient({
                   >
                     Ne pas copier
                   </button>
+                </div>
+              ) : (
+                <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      <Layers className="h-3.5 w-3.5 text-indigo-500" />
+                      Pré-remplir avec des groupes fixes (optionnel)
+                    </div>
+                    <Link
+                      href="/roster?tab=groups"
+                      className="text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+                    >
+                      Gérer &amp; voir les plannings →
+                    </Link>
+                  </div>
+
+                  {groups.length === 0 ? (
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      Aucun groupe fixe configuré dans Roster pour l&apos;instant — vous pourrez
+                      quand même composer vos escouades dans le Raid Builder.
+                    </div>
+                  ) : (
+                    <>
+                      {multiSquadPresets.length > 0 && (
+                        <div>
+                          <label className="mb-1 block text-[11px] text-slate-500 dark:text-slate-400">
+                            Compo multi-escouades complète (optionnel)
+                          </label>
+                          <Select
+                            value={sourcePresetId}
+                            onChange={(e) => {
+                              const nextId = e.target.value;
+                              setSourcePresetId(nextId);
+                              if (nextId) {
+                                setSquadGroupAssignments({});
+                              }
+                            }}
+                          >
+                            <option value="">-- Choisir groupe par escouade ci-dessous --</option>
+                            {multiSquadPresets.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} ({p.groupCount}×{p.groupSize} · {p.slots.length} joueurs)
+                              </option>
+                            ))}
+                          </Select>
+                        </div>
+                      )}
+
+                      {!sourcePresetId && squadGroups.length > 0 && (
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          {Array.from({ length: Math.max(1, Number(form.groupCount)) }, (_, gIdx) => {
+                            const selectedId = squadGroupAssignments[gIdx] ?? "";
+                            const selectedGroup = squadGroups.find((g) => g.id === selectedId);
+                            const daySummary =
+                              selectedGroup && scheduledDayIndex !== null
+                                ? computeGroupWeeklyPlan(
+                                    selectedGroup.slots.map((s) => ({
+                                      userId: s.character.userId,
+                                      displayName: s.character.user.displayName,
+                                      characterName: s.character.name,
+                                      weeklyAvailabilities: s.character.user.weeklyAvailabilities,
+                                    }))
+                                  ).days[scheduledDayIndex]
+                                : null;
+
+                            return (
+                              <div key={gIdx} className="space-y-1">
+                                <label className="block text-[11px] text-slate-600 dark:text-slate-400">
+                                  Escouade {gIdx + 1}
+                                </label>
+                                <Select
+                                  value={selectedId}
+                                  onChange={(e) =>
+                                    setSquadGroupAssignments((prev) => ({
+                                      ...prev,
+                                      [gIdx]: e.target.value,
+                                    }))
+                                  }
+                                >
+                                  <option value="">-- Laisser vide --</option>
+                                  {squadGroups.map((g) => (
+                                    <option key={g.id} value={g.id}>
+                                      {g.name} ({g.slots.length} joueur{g.slots.length > 1 ? "s" : ""})
+                                    </option>
+                                  ))}
+                                </Select>
+                                {selectedGroup && daySummary && scheduledDayIndex !== null && (
+                                  <div className="text-[11px] text-slate-600 dark:text-slate-300">
+                                    Dispo type ({DAYS_OF_WEEK[scheduledDayIndex].slice(0, 3)}.) :{" "}
+                                    <span
+                                      className={cn(
+                                        "font-semibold",
+                                        daySummary.available.length === selectedGroup.slots.length
+                                          ? "text-emerald-700 dark:text-emerald-300"
+                                          : "text-amber-700 dark:text-amber-300"
+                                      )}
+                                    >
+                                      {daySummary.available.length}/{selectedGroup.slots.length}
+                                    </span>
+                                    {daySummary.commonStartTime && daySummary.commonEndTime
+                                      ? ` (${daySummary.commonStartTime}–${daySummary.commonEndTime})`
+                                      : ""}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Les joueurs des groupes sélectionnés seront placés directement à la création
+                        ; vous pourrez ensuite voir les réponses Discord/site et remplacer les
+                        absents dans le Raid Builder.
+                      </p>
+                    </>
+                  )}
                 </div>
               )}
 

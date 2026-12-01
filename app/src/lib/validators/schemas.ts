@@ -237,9 +237,21 @@ export const createRaidSchema = z.object({
     .or(z.literal("").transform(() => null)),
   discordAutoPublishHours: z.coerce.number().int().min(0).max(336).nullable().optional(),
   sourceRaidId: z.string().min(1).optional(),
+  sourcePresetId: z.string().min(1).optional(),
+  groupAssignments: z
+    .array(
+      z.object({
+        groupIndex: z.coerce.number().int().min(0).max(11),
+        presetId: z.string().min(1),
+      })
+    )
+    .max(12)
+    .optional(),
 });
 
-export const updateRaidSchema = createRaidSchema.omit({ sourceRaidId: true }).partial();
+export const updateRaidSchema = createRaidSchema
+  .omit({ sourceRaidId: true, sourcePresetId: true, groupAssignments: true })
+  .partial();
 
 export const compositionPresetSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -255,7 +267,7 @@ export const compositionPresetSchema = z.object({
         roleOverride: z.enum(CombatRole).nullable().optional(),
       })
     )
-    .min(1, "Ajoutez au moins un personnage au preset"),
+    .min(1, "Ajoutez au moins un personnage au groupe"),
 });
 
 export const raidSignupSchema = z.object({
