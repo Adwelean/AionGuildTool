@@ -1,8 +1,9 @@
 # Les labels de risque et de statut restent manuels.
 dependencies:
-  - head-branch: ['^dependabot/']
-  - changed-files:
-      - any-glob-to-any-file: ['app/package.json', 'app/package-lock.json']
+  - any:
+      - head-branch: ['^dependabot/']
+      - changed-files:
+          - any-glob-to-any-file: ['app/package.json', 'app/package-lock.json']
 
 npm:
   - changed-files:
