@@ -1,0 +1,70 @@
+name: Sync GitHub Labels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/labels.yml'
+      - '.github/labeler.yml'
+      - '.github/workflows/sync-labels.yml'
+      - '.github/workflows/labeler.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: sync-github-labels
+  cancel-in-progress: false
+
+jobs:
+  sync-labels:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create or update managed labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # JSON is a YAML subset; use jq without installing a parser.
+          gh api "repos/$GH_REPO/contents/.github/labels.yml?ref=$GITHUB_SHA" \
+            -H 'Accept: application/vnd.github.raw+json' > "$RUNNER_TEMP/labels.json"
+          jq -e 'type == "array" and length > 0 and
+            all(.[]; (.name | type == "string" and length > 0 and length <= 50)
+              and (.color | type == "string" and test("^[0-9A-Fa-f]{6}$"))
+              and (.description | type == "string" and length <= 100))
+            and ([.[].name] | length == (unique | length))' "$RUNNER_TEMP/labels.json" > /dev/null
+          jq -c '.[]' "$RUNNER_TEMP/labels.json" > "$RUNNER_TEMP/label-rows.jsonl"
+          while IFS= read -r label; do
+            name=$(jq -r '.name' <<< "$label")
+            color=$(jq -r '.color' <<< "$label")
+            description=$(jq -r '.description' <<< "$label")
+            gh label create "$name" --repo "$GH_REPO" --color "$color" --description "$description" --force
+          done < "$RUNNER_TEMP/label-rows.jsonl"
+
+      - name: Find existing open pull requests
+        id: open-prs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          numbers=$(gh api --paginate "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '.[].number')
+          {
+            echo 'numbers<<EOF'
+            printf '%s\n' "$numbers"
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Apply labels to existing open pull requests
+        if: steps.open-prs.outputs.numbers != ''
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          pr-number: ${{ steps.open-prs.outputs.numbers }}
+          sync-labels: false
