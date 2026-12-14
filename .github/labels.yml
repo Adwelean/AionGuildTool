@@ -1,0 +1,77 @@
+[
+  {
+    "name": "dependencies",
+    "color": "0366D6",
+    "description": "Mises à jour de dépendances"
+  },
+  {
+    "name": "npm",
+    "color": "CB3837",
+    "description": "Dépendances JavaScript"
+  },
+  {
+    "name": "docker",
+    "color": "2496ED",
+    "description": "Images et configuration Docker"
+  },
+  {
+    "name": "github-actions",
+    "color": "24292F",
+    "description": "Workflows GitHub Actions"
+  },
+  {
+    "name": "terraform",
+    "color": "7B42BC",
+    "description": "Infrastructure Terraform"
+  },
+  {
+    "name": "security",
+    "color": "B60205",
+    "description": "Correctifs et alertes de sécurité"
+  },
+  {
+    "name": "database",
+    "color": "5319E7",
+    "description": "Prisma et PostgreSQL"
+  },
+  {
+    "name": "breaking-change",
+    "color": "D93F0B",
+    "description": "Changements incompatibles"
+  },
+  {
+    "name": "needs-review",
+    "color": "FBCA04",
+    "description": "Revue humaine nécessaire"
+  },
+  {
+    "name": "blocked",
+    "color": "B60205",
+    "description": "Travail bloqué"
+  },
+  {
+    "name": "ci-cd",
+    "color": "1D76DB",
+    "description": "Pipelines et déploiement"
+  },
+  {
+    "name": "technical-debt",
+    "color": "D4C5F9",
+    "description": "Dette technique"
+  },
+  {
+    "name": "refactoring",
+    "color": "0E8A16",
+    "description": "Refactorisation du code"
+  },
+  {
+    "name": "testing",
+    "color": "C2E0C6",
+    "description": "Tests automatisés"
+  },
+  {
+    "name": "documentation",
+    "color": "0075CA",
+    "description": "Improvements or additions to documentation"
+  }
+]

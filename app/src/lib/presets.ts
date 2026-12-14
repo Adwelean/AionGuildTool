@@ -14,6 +14,15 @@ export const PRESET_INCLUDE = {
               avatarUrl: true,
               isShadow: true,
               discordId: true,
+              weeklyAvailabilities: {
+                orderBy: { dayOfWeek: "asc" as const },
+                select: {
+                  dayOfWeek: true,
+                  startTime: true,
+                  endTime: true,
+                  note: true,
+                },
+              },
             },
           },
         },
@@ -21,6 +30,13 @@ export const PRESET_INCLUDE = {
     },
   },
 };
+
+export interface PresetWeeklyAvailabilityDTO {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  note?: string | null;
+}
 
 export interface CompositionPresetSlotDTO {
   id: string;
@@ -50,6 +66,7 @@ export interface CompositionPresetSlotDTO {
       avatarUrl: string | null;
       isShadow: boolean;
       discordId: string | null;
+      weeklyAvailabilities: PresetWeeklyAvailabilityDTO[];
     };
   };
 }
@@ -61,4 +78,27 @@ export interface CompositionPresetDTO {
   groupCount: number;
   groupSize: number;
   slots: CompositionPresetSlotDTO[];
+}
+
+export function validatePresetSlots(params: {
+  slots: Array<{ groupIndex: number; slotIndex: number; characterId: string }>;
+  groupCount: number;
+  groupSize: number;
+}): string | null {
+  const seenChars = new Set<string>();
+  const seenPositions = new Set<string>();
+
+  for (const s of params.slots) {
+    if (s.groupIndex >= params.groupCount || s.slotIndex >= params.groupSize) {
+      return "Position hors limites dans le groupe";
+    }
+    const pos = `${s.groupIndex}:${s.slotIndex}`;
+    if (seenChars.has(s.characterId) || seenPositions.has(pos)) {
+      return "Doublon de personnage ou de place dans le groupe";
+    }
+    seenChars.add(s.characterId);
+    seenPositions.add(pos);
+  }
+
+  return null;
 }

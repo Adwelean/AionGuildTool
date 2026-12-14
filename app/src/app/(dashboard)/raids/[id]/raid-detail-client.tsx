@@ -19,8 +19,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { RaidBuilder } from "@/components/raid-builder/raid-builder";
+import { PlacedSlotSignupBadge } from "@/components/raid-builder/signup-status-badge";
 import { CharacterExternalLinks } from "@/components/characters/kisk-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -179,6 +180,11 @@ export function RaidDetailClient({
 }: RaidDetailClientProps) {
   const router = useRouter();
   const [raid, setRaid] = useState<RaidDetailDTO>(initialRaid);
+
+  const signupByUser = useMemo(
+    () => new Map(raid.signups.map((s) => [s.userId, s])),
+    [raid.signups]
+  );
 
   const myCurrentSignup = raid.signups.find((s) => s.userId === currentUserId);
   const [myStatus, setMyStatus] = useState<SignupStatus>(
@@ -1189,6 +1195,10 @@ export function RaidDetailClient({
                                 · CP {formatCombatPower(slot.character.combatPower)}
                               </span>
                             ) : null}
+                            <PlacedSlotSignupBadge
+                              signup={signupByUser.get(slot.character.user.id) ?? null}
+                              placedCharacterId={slot.characterId}
+                            />
                             <CharacterExternalLinks
                               name={slot.character.name}
                               region={slot.character.region}

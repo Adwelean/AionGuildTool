@@ -190,25 +190,29 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.userId = user.id;
       }
 
-      if (token.userId) {
-        const dbUser = await prisma.user.findUnique({
-          where: { id: token.userId as string },
-          select: {
-            id: true,
-            role: true,
-            displayName: true,
-            avatarUrl: true,
-            status: true,
-          },
-        });
-
-        if (dbUser) {
-          token.role = dbUser.role;
-          token.name = dbUser.displayName;
-          token.picture = dbUser.avatarUrl;
-          token.memberStatus = dbUser.status;
-        }
+      if (!token.userId) {
+        return null;
       }
+
+      const dbUser = await prisma.user.findUnique({
+        where: { id: token.userId as string },
+        select: {
+          id: true,
+          role: true,
+          displayName: true,
+          avatarUrl: true,
+          status: true,
+        },
+      });
+
+      if (!dbUser) {
+        return null;
+      }
+
+      token.role = dbUser.role;
+      token.name = dbUser.displayName;
+      token.picture = dbUser.avatarUrl;
+      token.memberStatus = dbUser.status;
 
       return token;
     },

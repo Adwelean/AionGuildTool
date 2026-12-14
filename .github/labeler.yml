@@ -1,0 +1,37 @@
+# Les labels de risque et de statut restent manuels.
+dependencies:
+  - head-branch: ['^dependabot/']
+  - changed-files:
+      - any-glob-to-any-file: ['app/package.json', 'app/package-lock.json']
+
+npm:
+  - changed-files:
+      - any-glob-to-any-file: ['app/package.json', 'app/package-lock.json']
+
+docker:
+  - changed-files:
+      - any-glob-to-any-file: ['app/Dockerfile', 'app/docker-entrypoint.sh', 'docker-compose.yml', 'app/.dockerignore']
+
+github-actions:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/workflows/**', '.github/labeler.yml', '.github/labels.yml', '.github/dependabot.yml']
+
+terraform:
+  - changed-files:
+      - any-glob-to-any-file: ['infra/**']
+
+database:
+  - changed-files:
+      - any-glob-to-any-file: ['app/prisma/**', 'app/prisma.config.ts', 'app/src/lib/db.ts']
+
+ci-cd:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/workflows/**', 'pipelines/**']
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ['**/*.md', 'docs/**']
+
+testing:
+  - changed-files:
+      - any-glob-to-any-file: ['**/*.test.*', '**/*.spec.*', '**/__tests__/**', 'app/tests/**', 'app/e2e/**']

@@ -2,6 +2,7 @@
 
 import { PresetScope } from "@/generated/prisma/enums";
 import { Bookmark, Layers, Plus, Trash2, Users, X } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,12 @@ interface PresetBarProps {
   targetGroupIndex: number;
   onChangeTargetGroup: (groupIndex: number) => void;
   onApplyPreset: (preset: CompositionPresetDTO, groupIndex: number) => void;
-  onSavePreset: (input: { name: string; scope: PresetScope; groupIndex: number }) => Promise<boolean>;
+  onSavePreset: (input: {
+    presetId?: string;
+    name: string;
+    scope: PresetScope;
+    groupIndex: number;
+  }) => Promise<boolean>;
   onDeletePreset: (presetId: string) => Promise<void>;
 }
 
@@ -34,26 +40,34 @@ export function PresetBar({
   onDeletePreset,
 }: PresetBarProps) {
   const [showSave, setShowSave] = useState(false);
+  const [targetExistingId, setTargetExistingId] = useState("");
   const [name, setName] = useState("");
-  const [scope, setScope] = useState<PresetScope>(
-    groupCount === 1 ? PresetScope.SQUAD : PresetScope.SQUAD
-  );
+  const [scope, setScope] = useState<PresetScope>(PresetScope.SQUAD);
   const [saving, setSaving] = useState(false);
 
   const isMultiGroup = groupCount > 1;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    const existingPreset = presets.find((p) => p.id === targetExistingId);
+    const effectiveName = existingPreset ? existingPreset.name : name.trim();
+    if (!effectiveName) return;
+
     setSaving(true);
     try {
       const ok = await onSavePreset({
-        name: name.trim(),
-        scope: isMultiGroup ? scope : PresetScope.SQUAD,
+        presetId: existingPreset?.id,
+        name: effectiveName,
+        scope: existingPreset
+          ? existingPreset.scope
+          : isMultiGroup
+            ? scope
+            : PresetScope.SQUAD,
         groupIndex: targetGroupIndex,
       });
       if (ok) {
         setName("");
+        setTargetExistingId("");
         setShowSave(false);
       }
     } finally {
@@ -67,11 +81,17 @@ export function PresetBar({
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100">
             <Layers className="h-3.5 w-3.5 text-amber-600 dark:text-amber-300" />
-            Presets d&apos;équipe
+            Groupes fixes (Roster)
           </div>
           <Badge className="text-[10px]">
             {isMultiGroup ? `Multi-groupes (${groupCount}×${groupSize})` : `Groupe unique (1×${groupSize})`}
           </Badge>
+          <Link
+            href="/roster?tab=groups"
+            className="text-[11px] font-medium text-indigo-600 hover:underline dark:text-indigo-300"
+          >
+            Gérer &amp; planning →
+          </Link>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -103,17 +123,18 @@ export function PresetBar({
             disabled={!hasAnyPlacedSlots}
             onClick={() => {
               setScope(PresetScope.SQUAD);
+              setTargetExistingId("");
               setShowSave((v) => !v);
             }}
             className="h-7 px-2.5 text-xs"
             title={
               hasAnyPlacedSlots
-                ? "Enregistrer le groupe ou la compo en preset réutilisable"
-                : "Placez au moins un joueur pour créer un preset"
+                ? "Enregistrer ou mettre à jour un groupe fixe depuis cette escouade"
+                : "Placez au moins un joueur pour créer un groupe"
             }
           >
             {showSave ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-            Sauver preset
+            Sauver groupe
           </Button>
         </div>
       </div>
@@ -123,37 +144,59 @@ export function PresetBar({
           onSubmit={handleSubmit}
           className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-500/30 bg-indigo-500/[0.05] p-2.5"
         >
-          <Input
-            required
-            placeholder="Nom du preset (ex: Static Mardi, Team 1...)"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="h-8 min-w-[180px] flex-1 text-xs"
-          />
-          {isMultiGroup && (
+          {presets.length > 0 && (
             <Select
-              value={scope}
-              onChange={(e) => setScope(e.target.value as PresetScope)}
+              value={targetExistingId}
+              onChange={(e) => setTargetExistingId(e.target.value)}
               className="h-8 w-auto text-xs"
             >
-              <option value={PresetScope.SQUAD}>
-                Escouade {targetGroupIndex + 1} uniquement
-              </option>
-              <option value={PresetScope.RAID}>
-                Compo complète ({groupCount}×{groupSize})
-              </option>
+              <option value="">Nouveau groupe...</option>
+              {presets.map((p) => (
+                <option key={p.id} value={p.id}>
+                  Mettre à jour : {p.name}
+                </option>
+              ))}
             </Select>
+          )}
+          {!targetExistingId && (
+            <>
+              <Input
+                required
+                placeholder="Nom du groupe (ex: Static 1, Team Donjon...)"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="h-8 min-w-[180px] flex-1 text-xs"
+              />
+              {isMultiGroup && (
+                <Select
+                  value={scope}
+                  onChange={(e) => setScope(e.target.value as PresetScope)}
+                  className="h-8 w-auto text-xs"
+                >
+                  <option value={PresetScope.SQUAD}>
+                    Escouade {targetGroupIndex + 1} uniquement
+                  </option>
+                  <option value={PresetScope.RAID}>
+                    Compo complète ({groupCount}×{groupSize})
+                  </option>
+                </Select>
+              )}
+            </>
           )}
           <Button type="submit" size="sm" disabled={saving} className="h-8 text-xs">
             <Bookmark className="h-3 w-3" />
-            {saving ? "Ajout..." : "Enregistrer"}
+            {saving ? "Enregistrement..." : targetExistingId ? "Mettre à jour" : "Enregistrer"}
           </Button>
         </form>
       )}
 
       {presets.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          Aucun preset enregistré. Composez une escouade puis cliquez sur &laquo; Sauver preset &raquo; pour la réutiliser en 1 clic.
+          Aucun groupe fixe configuré. Créez vos groupes dans{" "}
+          <Link href="/roster?tab=groups" className="font-medium text-indigo-600 underline dark:text-indigo-300">
+            Roster → Groupes fixes
+          </Link>{" "}
+          ou sauvez une escouade ici.
         </div>
       ) : (
         <div className="flex gap-2 overflow-x-auto pb-1">
@@ -164,8 +207,8 @@ export function PresetBar({
               preset.scope === PresetScope.RAID
                 ? `Appliquer la compo complète (${preset.groupCount}×${preset.groupSize})`
                 : isMultiGroup
-                  ? `Appliquer dans Escouade ${targetGroupIndex + 1}`
-                  : "Appliquer au groupe";
+                  ? `Charger dans Escouade ${targetGroupIndex + 1}`
+                  : "Charger ce groupe";
 
             return (
               <div
@@ -187,14 +230,14 @@ export function PresetBar({
                       <span>
                         {preset.scope === PresetScope.RAID
                           ? `Compo ${preset.groupCount}×${preset.groupSize}`
-                          : `Escouade · ${preset.slots.length}j`}
+                          : `Groupe · ${preset.slots.length}j`}
                       </span>
                     </div>
                   </button>
                   <button
                     type="button"
                     onClick={() => onDeletePreset(preset.id)}
-                    title="Supprimer ce preset"
+                    title="Supprimer ce groupe"
                     className="rounded p-0.5 text-slate-400 opacity-60 transition hover:bg-rose-500/15 hover:text-rose-600 group-hover:opacity-100 dark:hover:text-rose-400"
                   >
                     <Trash2 className="h-3 w-3" />

@@ -82,6 +82,15 @@ export const SIGNUP_STATUS_LABELS: Record<SignupStatus, string> = {
   UNAVAILABLE: "Absent",
 };
 
+export const SIGNUP_STATUS_COLORS: Record<SignupStatus, string> = {
+  AVAILABLE:
+    "bg-emerald-500/15 text-emerald-800 border-emerald-500/35 dark:text-emerald-300 dark:border-emerald-500/30",
+  MAYBE:
+    "bg-amber-500/15 text-amber-800 border-amber-500/35 dark:text-amber-300 dark:border-amber-500/30",
+  UNAVAILABLE:
+    "bg-rose-500/15 text-rose-800 border-rose-500/35 dark:text-rose-300 dark:border-rose-500/30",
+};
+
 /**
  * Convertit JS Date.getDay() (0=Dimanche..6=Samedi) vers notre index 0=Lundi..6=Dimanche.
  */
@@ -147,4 +156,16 @@ export function buildShugoCharacterUrl(params: {
   const parts = normalizeCharacterLinkParts(params);
   if (!parts) return null;
   return `https://shugo.gg/fr/character/global/${encodeURIComponent(`${parts.region}-${parts.server}`)}/${encodeURIComponent(parts.name)}`;
+}
+
+export async function readApiJson<T = Record<string, unknown>>(
+  res: Response
+): Promise<T | null> {
+  const text = await res.text();
+  if (!text.trim()) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    return null;
+  }
 }

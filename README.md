@@ -28,27 +28,28 @@
 - **Bandeau d'annonce de guilde** : message épinglé par le chef de guilde avec niveaux d'importance (`Info`, `Attention`, `Urgent`, `Succès`).
 - **Identité visuelle personnalisable** : nom de guilde, logo, image de fond custom et bascule instantanée **Thème sombre / Thème clair**.
 
-### 👥 Roster Guilde, Shadow Roster & Armory
+### 👥 Roster Guilde, Shadow Roster, Groupes fixes & Armory
 - **Main & Rerolls** : gestion des personnages avec classe configurable, rôle principal/secondaire, Combat Power (`CP`) et Gear Score (`GS`).
-- **Fiches Shadow Roster** : les officiers peuvent créer des fiches pour les joueurs qui ne se sont pas encore connectés à l'outil, puis les **fusionner automatiquement** lorsqu'ils se connectent via Discord.
-- **Synchronisation AION2 Armory** : import automatique du personnage (portrait, classe, serveur, région, CP) et bouton de rafraîchissement du CP en un clic.
+- **Fiches Shadow Roster** : les officiers peuvent créer des fiches pour les joueurs non encore connectés, renseigner leurs créneaux hebdomadaires, puis les **fusionner automatiquement** lorsqu'ils se connectent via Discord.
+- **Groupes fixes & Planning des disponibilités** : configurez vos groupes habituels (*Static Raid*, *Groupe Donjon*...) avec multi-appartenances, affichez un **planning comparatif Lundi–Dimanche** des créneaux communs, et planifiez un raid en 1 clic sur le meilleur soir.
+- **Synchronisation AION2 Armory** : import automatique du personnage (portrait, classe, serveur, région, CP) et rafraîchissement du CP en un clic.
 - **Liens externes intégrés** : accès direct aux profils **Kisk.app** et **Shugo.gg** depuis les fiches roster et les escouades du Raid Builder.
 
 ### 📅 Disponibilités & Planification de raids
-- **Semaine type récurrente** : chaque joueur renseigne ses créneaux habituels du lundi au dimanche (avec notes optionnelles) pour aider les officiers même avant les votes.
-- **Templates paramétrables** : formats prêts à l'emploi (`Raid 10 2×5`, `Raid 10 1×10`, `Donjon 1×4`, `Alliance 20 4×5`) ou sur mesure avec objectifs par rôle.
+- **Semaine type récurrente** : chaque joueur renseigne ses créneaux habituels du lundi au dimanche (avec notes optionnelles) pour aider les officiers avant même les votes.
+- **Templates & pré-remplissage par groupes** : formats prêts à l'emploi (`Raid 10 2×5`, `Raid 10 1×10`, `Donjon 1×4`, `Alliance 20 4×5`) ou sur mesure, avec sélection directe des **groupes fixes du Roster** par escouade dès la création du raid.
 - **Récurrence & Historique** : raids ponctuels, hebdomadaires ou bi-hebdomadaires (conservation automatique de l'heure Europe/Paris), copie optionnelle de la composition, onglet **Historique** et archivage avec note de résultat.
 
-### 🎯 Raid Builder Drag & Drop & Presets
+### 🎯 Raid Builder Drag & Drop & Suivi en direct
 - **Composition visuelle par escouades** : glisser-déposer fluide entre le vivier de joueurs et les slots d'escouade, filtrage par disponibilité/rôle/recherche, et override du rôle sur un slot précis.
-- **Calcul de CP moyen** : suivi en direct du Combat Power moyen du raid et de chaque escouade.
-- **Presets d'équipe (mono-escouade ou multi-groupes)** : sauvegardez vos groupes habituels qui jouent ensemble et appliquez-les en un clic sur n'importe quel raid.
+- **Badges de réponse & isolation des rerolls** : chaque case d'escouade affiche `Dispo`, `Peut-être`, `Absent` ou `En attente` ; lorsqu'un joueur sélectionne un personnage précis sur Discord ou le site, ses rerolls restent isolés dans le vivier sans faux badge `Dispo`.
+- **Calcul de CP moyen & Groupes fixes** : suivi en direct du Combat Power moyen du raid et de chaque escouade, avec chargement ou mise à jour d'un groupe en 1 clic.
 
-### 🤖 Bot Discord interactif & Webhooks
+### 🤖 Discord interactif (Serverless HTTP ou Bot) & Webhooks
 - **Publication manuelle ou planifiée** : envoyez l'embed de raid et ses escouades sur le salon Discord configuré (manuellement ou automatiquement *X heures* avant le début du raid).
 - **Inscriptions directement depuis Discord** : boutons **Dispo / Peut-être / Absent** et menu de sélection du personnage synchronisés en temps réel avec le Raid Builder.
-- **Confirmation automatique** : dès que tous les joueurs placés dans les escouades ont validé leur présence, Discord affiche un message confirmant que le raid est prêt.
-- **Webhooks rapides** : alternative légère si vous souhaitez simplement poster une composition sans héberger le processus bot.
+- **Mode HTTP Interactions Serverless (`POST /api/discord/interactions`)** : vérification cryptographique Ed25519 (`DISCORD_PUBLIC_KEY`) + traitement différé, idéal pour héberger l'app avec `min_replicas = 0` et un job cron (`POST /api/raids/discord-sync`) sans processus bot permanent *(le script standalone `npm run bot` reste également disponible)*.
+- **Confirmation automatique & Webhooks** : dès que tous les joueurs placés ont accepté, Discord confirme automatiquement le raid ; un mode Webhook simple reste disponible en secours.
 
 ---
 
@@ -59,29 +60,41 @@
     <td width="50%" align="center">
       <strong>Tableau de bord &amp; Annonce de guilde</strong><br/>
       <sub>Vue d'ensemble, prochains raids, équilibre des rôles et semaine type</sub><br/><br/>
-      <img src="./docs/screenshots/dashboard.png" alt="Tableau de bord GuildTool" width="100%" />
+      <img src="./docs/screenshots/dashboard.png" alt="Tableau de bord GuildTool en thème clair" width="100%" />
     </td>
     <td width="50%" align="center">
-      <strong>Raid Builder Drag &amp; Drop &amp; Presets</strong><br/>
-      <sub>Placement par escouades, vivier filtrable, CP moyen et presets d'équipe</sub><br/><br/>
-      <img src="./docs/screenshots/raid-builder.png" alt="Raid Builder Drag and Drop GuildTool" width="100%" />
+      <strong>Raid Builder Drag &amp; Drop &amp; Badges</strong><br/>
+      <sub>Escouades, badges Dispo / En attente, groupes fixes et isolation des rerolls</sub><br/><br/>
+      <img src="./docs/screenshots/raid-builder.png" alt="Raid Builder Drag and Drop GuildTool en thème clair" width="100%" />
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <strong>Roster Guilde, Shadow Roster &amp; Liens externes</strong><br/>
-      <sub>Suivi des membres, avatars Armory, fiches Shadow et liens Kisk / Shugo</sub><br/><br/>
-      <img src="./docs/screenshots/roster.png" alt="Roster de la guilde GuildTool" width="100%" />
+      <strong>Roster Guilde &amp; Fiches Shadow</strong><br/>
+      <sub>Suivi des membres, personnages, dispos hebdo et liens Kisk / Shugo</sub><br/><br/>
+      <img src="./docs/screenshots/roster.png" alt="Roster de la guilde GuildTool en thème clair" width="100%" />
+    </td>
+    <td width="50%" align="center">
+      <strong>Groupes fixes &amp; Planning des dispos</strong><br/>
+      <sub>Constitution d'équipes fixes et grille hebdomadaire des créneaux communs</sub><br/><br/>
+      <img src="./docs/screenshots/roster-groups.png" alt="Groupes fixes et planning hebdomadaire GuildTool en thème clair" width="100%" />
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <strong>Création de raid &amp; Pré-remplissage</strong><br/>
+      <sub>Sélection directe des groupes fixes par escouade avec aperçu des dispos</sub><br/><br/>
+      <img src="./docs/screenshots/raids-create.png" alt="Planification de raid avec pré-remplissage par groupes en thème clair" width="100%" />
     </td>
     <td width="50%" align="center">
       <strong>Import AION2 Armory &amp; Disponibilités hebdo</strong><br/>
       <sub>Import rapide de personnage et configuration des créneaux de la semaine</sub><br/><br/>
-      <img src="./docs/screenshots/profile.png" alt="Personnages et disponibilités GuildTool" width="100%" />
+      <img src="./docs/screenshots/profile.png" alt="Personnages et disponibilités GuildTool en thème clair" width="100%" />
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <strong>Bot Discord interactif &amp; suivi des présences</strong><br/>
+      <strong>Message interactif Discord &amp; suivi des présences</strong><br/>
       <sub>Embed des escouades, compteur de confirmation du groupe et boutons Dispo / Peut-être / Absent</sub><br/><br/>
       <img src="./docs/screenshots/discord-bot.png" alt="Message interactif Discord GuildTool" width="654" />
     </td>
@@ -95,15 +108,15 @@
 | Rôle | Accès principal |
 | :--- | :--- |
 | **Chef de guilde** (`ADMIN`) | Tous les droits + Administration (logo, fond, annonce, classes, templates, bot Discord, gestion des rôles). |
-| **Chef de groupe** (`RAID_LEADER`) | Planification des raids, Raid Builder, presets, validation des membres `En attente`, création/rattachement de fiches Shadow. |
-| **Membre** (`MEMBER`) | Consultation du roster et des raids publiés, gestion de ses personnages, dispos hebdomadaires et votes de présence. |
+| **Chef de groupe** (`RAID_LEADER`) | Planification des raids, groupes fixes & planning, Raid Builder, validation des membres `En attente`, fiches Shadow. |
+| **Membre** (`MEMBER`) | Consultation du roster, des groupes et des raids publiés, gestion de ses personnages, dispos hebdomadaires et votes de présence. |
 | **En attente** (`PENDING`) | Compte fraîchement connecté via Discord en attente de validation ou de fusion avec sa fiche Shadow par un officier. |
 
 ### Déroulement type d'un raid
 1. **Les membres** importent leur personnage via AION2 Armory et remplissent leur **semaine type** une seule fois.
-2. **Un officier** crée le raid (ponctuel ou récurrent) depuis un template et choisit éventuellement le salon Discord + délai d'auto-publication.
-3. **Les joueurs** répondent depuis le site ou directement sur **Discord** (boutons + choix du perso).
-4. **Le chef de groupe** place ou charge un **preset d'escouade** en Drag & Drop puis publie la compo — Discord confirme automatiquement dès que l'équipe est au complet.
+2. **Les officiers** constituent les **groupes fixes** dans **Roster → Groupes fixes & Planning** et repèrent le meilleur créneau commun.
+3. **Un officier** crée le raid (ponctuel ou récurrent) en pré-remplissant directement les escouades avec les groupes sélectionnés, et choisit éventuellement le salon Discord + délai d'auto-publication.
+4. **Les joueurs** confirment depuis le site ou directement sur **Discord** (boutons + choix du perso) — le chef de groupe voit les statuts en direct sur chaque case et remplace les absents depuis le vivier avant confirmation automatique.
 
 ---
 
@@ -116,10 +129,10 @@
 | Couche | Technologies |
 | :--- | :--- |
 | **Frontend** | Next.js 16 (App Router, Turbopack), React 19, TypeScript strict, Tailwind CSS v4, `@dnd-kit`, Lucide React |
-| **Backend & Auth** | Route Handlers Next.js, Auth.js (`next-auth` v5 beta, Discord OAuth2 + Dev Credentials), Zod v4 |
-| **Base de données** | PostgreSQL 16, Prisma 7 (`prisma-client` + `@prisma/adapter-pg` + `pg`) |
-| **Bot Discord** | `discord.js` v14 (Gateway interactions + scheduler récurrence/auto-publication) |
-| **Infra & CI/CD** | Docker multi-stage (Node 26 Alpine), GitHub Actions, Dependabot, Terraform Azure (Container Apps + Neon PostgreSQL) & Azure DevOps |
+| **Backend & Auth** | Route Handlers Next.js (`after()`), Auth.js (`next-auth` v5 beta, Discord OAuth2 + Dev Credentials), Zod v4 |
+| **Base de données** | PostgreSQL (Neon / Docker), Prisma 7 (`prisma-client` + `@prisma/adapter-pg` + `pg`) |
+| **Discord** | API REST + Interactions HTTP serverless Ed25519 (`/api/discord/interactions`), ou Gateway `discord.js` v14 (`npm run bot`) |
+| **Infra & CI/CD** | Docker multi-stage (Node 26 Alpine), GitHub Actions, Dependabot, Terraform Azure (Container Apps + Cron Job) & Azure DevOps |
 
 ---
 
@@ -132,11 +145,11 @@ GuildTool/
 │   ├── public/icons/        # Icônes statiques (Kisk, Shugo.gg)
 │   └── src/
 │       ├── app/             # Pages App Router & routes API (/api/**)
-│       ├── bot/             # Processus standalone du bot Discord
-│       ├── components/      # Composants UI, layout, Armory, Raid Builder
-│       └── lib/             # db, auth, permissions, validateurs Zod, Armory, Discord
-├── docs/screenshots/        # Captures d'écran uniformes (1024×640)
-├── infra/                   # Infrastructure Terraform Azure (ACR, Postgres 16, Container Apps)
+│       ├── bot/             # Processus standalone optionnel du bot Discord (Gateway)
+│       ├── components/      # Composants UI, layout, Roster/Groupes, Armory, Raid Builder
+│       └── lib/             # db, auth, permissions, validateurs Zod, Armory, Discord, group-planning
+├── docs/screenshots/        # Captures d'écran uniformes en thème clair (1024×640) + embed Discord
+├── infra/                   # Infrastructure Terraform Azure (ACR, Container Apps, Cron Job & Log quota)
 ├── pipelines/               # Pipelines YAML Azure DevOps (CI App, CD Infra, CD Deploy)
 ├── .github/                 # CI GitHub Actions (workflows/ci.yml) & Dependabot (dependabot.yml)
 ├── AGENTS.md                # Conventions techniques et règles de sécurité
