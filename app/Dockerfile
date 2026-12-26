@@ -22,7 +22,10 @@ RUN npx prisma generate && npm run build
 FROM base AS prisma-cli
 RUN apk add --no-cache libc6-compat openssl
 WORKDIR /migrator
-RUN npm init -y >/dev/null 2>&1 && npm install --no-save --no-audit --no-fund prisma@7.10.1 dotenv@18.0.10
+# Keep the separate runtime Prisma install aligned with the security overrides in package.json.
+RUN npm init -y >/dev/null 2>&1 \
+    && npm pkg set 'overrides.@prisma/config.effect=^3.22.5' overrides.prisma.mysql2=3.25.0 \
+    && npm install --save-exact --no-audit --no-fund prisma@7.10.1 dotenv@18.0.10
 
 FROM base AS runner
 RUN apk add --no-cache libc6-compat openssl
