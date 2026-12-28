@@ -43,7 +43,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.1",
     "postcss": "^8.5.3",
-    "prisma": "^7.10.1",
+    "prisma": "^8.0.1",
     "tailwindcss": "^4.3.5"
   },
   "overrides": {
